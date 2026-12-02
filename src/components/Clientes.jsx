@@ -11,6 +11,14 @@ import { useNavigate } from 'react-router-dom';
 import { allIngenieros } from '../api/users.js';
 import { allTipoClientes } from '../api/tipoClientes.js';
 import { useCliente } from '../context/UserContext.jsx';
+import { allListasPrecios } from '../api/listasPrecios.js';
+import {
+  addDescuentoCliente,
+  allDescuentosCliente,
+  delDescuentoCliente,
+  upDescuentoCliente,
+} from '../api/descuentosCliente.js';
+import { allProducts } from '../api/productos.js';
 import ModalEliminar from './ModalEliminar.jsx';
 import ModalInformativo from './ModalInformativo.jsx';
 import {
@@ -25,6 +33,7 @@ const Clientes = () => {
   const [clienteList, setClienteList] = useState([]);
   const [ingenieros, setIngenieros] = useState([]);
   const [tipoClientes, setTipoClientes] = useState([]);
+  const [listasPrecios, setListasPrecios] = useState([]);
   const [paises, setPaises] = useState([]);
   const [provincias, setProvincias] = useState([]);
   const [ciudades, setCiudades] = useState([]);
@@ -50,6 +59,18 @@ const Clientes = () => {
   const [showInformativo, setShowInformativo] = useState(false);
   /*  const [showNotas, setShowNotas] = useState(false); */
   const [msg, setMsg] = useState('');
+  const [descuentos, setDescuentos] = useState([]);
+  const [descuentoEditando, setDescuentoEditando] = useState(false);
+  const [formDescuento, setFormDescuento] = useState({
+    id: null,
+    product_id: '',
+    discount_type: 'PERCENTAGE',
+    discount_value: '',
+    valid_from: '',
+    valid_to: '',
+  });
+  const [productosDescuento, setProductosDescuento] = useState([]);
+  const [errorDescuento, setErrorDescuento] = useState('');
   const navigate = useNavigate();
   const { setSelectedCliente } = useCliente();
   const user = JSON.parse(localStorage.getItem('user'));
@@ -65,11 +86,154 @@ const Clientes = () => {
       getAllIngenieros();
       getAllTipoClientes();
       getPaises();
+      getAllListasPrecios();
     };
 
     all();
     setSelectedCliente();
   }, [setSelectedCliente]);
+
+  const getAllListasPrecios = async () => {
+    try {
+      const res = await allListasPrecios();
+      setListasPrecios(res.data || []);
+    } catch (error) {
+      console.error('Error al cargar listas de precios:', error);
+    }
+  };
+
+  // ---------------------------------------------------------------
+  // Descuentos particulares de precios (cliente + producto)
+  // ---------------------------------------------------------------
+  const cargarDescuentos = async (clienteId) => {
+    try {
+      const res = await allDescuentosCliente(clienteId);
+      setDescuentos(res.data?.descuentos || []);
+    } catch (error) {
+      console.error('Error al cargar descuentos del cliente:', error);
+      setDescuentos([]);
+    }
+  };
+
+  const cargarProductosDescuento = async () => {
+    if (productosDescuento.length > 0) return;
+    try {
+      const res = await allProducts();
+      setProductosDescuento(res.data || []);
+    } catch (error) {
+      console.error('Error al cargar productos:', error);
+    }
+  };
+
+  const abrirEditorDescuento = (descuento = null) => {
+    setErrorDescuento('');
+    if (descuento) {
+      setFormDescuento({
+        id: descuento.id,
+        product_id: String(descuento.product_id),
+        discount_type: descuento.discount_type,
+        discount_value: String(descuento.discount_value ?? ''),
+        valid_from: descuento.valid_from || '',
+        valid_to: descuento.valid_to || '',
+      });
+    } else {
+      setFormDescuento({
+        id: null,
+        product_id: '',
+        discount_type: 'PERCENTAGE',
+        discount_value: '',
+        valid_from: '',
+        valid_to: '',
+      });
+    }
+    setDescuentoEditando(true);
+    cargarProductosDescuento();
+  };
+
+  const validarFormDescuento = () => {
+    const productoId = Number(formDescuento.product_id);
+    const valor = Number(formDescuento.discount_value);
+    if (!Number.isSafeInteger(productoId) || productoId <= 0) {
+      setErrorDescuento('Debe seleccionar el producto');
+      return false;
+    }
+    if (!Number.isFinite(valor) || valor <= 0) {
+      setErrorDescuento('El valor del descuento debe ser un número mayor a 0');
+      return false;
+    }
+    if (formDescuento.discount_type === 'PERCENTAGE' && valor > 100) {
+      setErrorDescuento('El descuento porcentual no puede superar el 100%');
+      return false;
+    }
+    if (!formDescuento.valid_from) {
+      setErrorDescuento('La fecha desde es obligatoria');
+      return false;
+    }
+    if (
+      formDescuento.valid_to &&
+      formDescuento.valid_to < formDescuento.valid_from
+    ) {
+      setErrorDescuento('La fecha hasta no puede ser anterior a la fecha desde');
+      return false;
+    }
+    return true;
+  };
+
+  const handleGuardarDescuento = async (e) => {
+    e.preventDefault();
+    if (!newCliente?.id || !validarFormDescuento()) return;
+    try {
+      setErrorDescuento('');
+      if (formDescuento.id) {
+        await upDescuentoCliente({
+          id: formDescuento.id,
+          discount_type: formDescuento.discount_type,
+          discount_value: Number(formDescuento.discount_value),
+          valid_from: formDescuento.valid_from,
+          valid_to: formDescuento.valid_to || null,
+        });
+      } else {
+        await addDescuentoCliente({
+          cliente_id: newCliente.id,
+          product_id: Number(formDescuento.product_id),
+          discount_type: formDescuento.discount_type,
+          discount_value: Number(formDescuento.discount_value),
+          valid_from: formDescuento.valid_from,
+          valid_to: formDescuento.valid_to || null,
+        });
+      }
+      setDescuentoEditando(false);
+      await cargarDescuentos(newCliente.id);
+    } catch (error) {
+      setErrorDescuento(
+        error.response?.data?.message || 'No se pudo guardar el descuento.',
+      );
+    }
+  };
+
+  const handleDesactivarDescuento = async (descuento) => {
+    try {
+      setErrorDescuento('');
+      await delDescuentoCliente(descuento.id);
+      await cargarDescuentos(newCliente.id);
+    } catch (error) {
+      setErrorDescuento(
+        error.response?.data?.message || 'No se pudo desactivar el descuento.',
+      );
+    }
+  };
+
+  const handleReactivarDescuento = async (descuento) => {
+    try {
+      setErrorDescuento('');
+      await upDescuentoCliente({ id: descuento.id, is_active: true });
+      await cargarDescuentos(newCliente.id);
+    } catch (error) {
+      setErrorDescuento(
+        error.response?.data?.message || 'No se pudo reactivar el descuento.',
+      );
+    }
+  };
 
   useEffect(() => {
     if (!modal || !ubicacionInicial || paises.length === 0) return;
@@ -383,6 +547,13 @@ const Clientes = () => {
     console.log('cliente a editar', cliente);
     ubicacionesRequest.current += 1;
     SetNewCliente(cliente);
+    setDescuentoEditando(false);
+    setErrorDescuento('');
+    if (cliente?.id) {
+      cargarDescuentos(cliente.id);
+    } else {
+      setDescuentos([]);
+    }
     setUbicacionInicial({
       pais: cliente.pais,
       provincia: cliente.provincia,
@@ -479,6 +650,9 @@ const Clientes = () => {
     setIngenieroPlrincipal(null);
     setOnlyView(false);
     setErrors({});
+    setDescuentos([]);
+    setDescuentoEditando(false);
+    setErrorDescuento('');
   };
 
   const handleVer = (cliente) => {
@@ -591,6 +765,9 @@ const Clientes = () => {
                 setIngenierosSeleccionados([]);
                 setIngenieroPlrincipal(null);
                 setErrors({});
+                setDescuentos([]);
+                setDescuentoEditando(false);
+                setErrorDescuento('');
                 setModal(true);
               }}
             >
@@ -1247,6 +1424,328 @@ const Clientes = () => {
                         <i className="bi bi-exclamation-circle me-1"></i>
                         {errors.litros_estimados}
                       </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Fila 5: Lista de precios (para cotización de facturación) */}
+              <div className="row g-3">
+                <div className="col-md-4">
+                  <div className="form-group">
+                    <label htmlFor="price_list_id" className="form-label">
+                      <i className="bi bi-currency-dollar me-2"></i>Lista de Precios
+                    </label>
+                    <select
+                      id="price_list_id"
+                      name="price_list_id"
+                      className="form-control"
+                      value={newCliente?.price_list_id || ''}
+                      onChange={handleCliente}
+                      disabled={isSubmitting}
+                    >
+                      <option value="">Sin lista (no se puede cotizar)</option>
+                      {listasPrecios
+                        .filter((l) => l.activo || String(l.id) === String(newCliente?.price_list_id))
+                        .map((lista) => (
+                          <option key={lista.id} value={lista.id}>
+                            {lista.nombre} ({lista.moneda})
+                          </option>
+                        ))}
+                    </select>
+                    <small className="text-muted">
+                      Necesaria para facturar/prefacturar con precios.
+                    </small>
+                  </div>
+                </div>
+              </div>
+
+              {/* Fila: Descuentos particulares de precios (cliente + producto) */}
+              <div className="row g-3">
+                <div className="col-12">
+                  <div className="form-group">
+                    <label className="form-label">
+                      <i className="bi bi-percent me-2"></i>Descuentos de Precios
+                    </label>
+
+                    {!newCliente?.id ? (
+                      <small className="text-muted">
+                        Guarde el cliente para cargar descuentos
+                        particulares por producto.
+                      </small>
+                    ) : (
+                      <>
+                        <div className="table-responsive">
+                          <table className="table table-sm table-hover mb-2 align-middle">
+                            <thead>
+                              <tr>
+                                <th>Producto</th>
+                                <th>Descuento</th>
+                                <th>Vigencia</th>
+                                <th className="text-center">Estado</th>
+                                {isAdmin && !onlyView && (
+                                  <th className="text-end">Acciones</th>
+                                )}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {descuentos.length === 0 ? (
+                                <tr>
+                                  <td
+                                    colSpan={isAdmin && !onlyView ? 5 : 4}
+                                    className="text-center text-muted py-3"
+                                  >
+                                    Sin descuentos cargados.
+                                  </td>
+                                </tr>
+                              ) : (
+                                descuentos.map((d) => (
+                                  <tr
+                                    key={d.id}
+                                    style={
+                                      d.is_active
+                                        ? undefined
+                                        : { opacity: 0.55, fontStyle: 'italic' }
+                                    }
+                                  >
+                                    <td>
+                                      {d.producto?.nombre ??
+                                        `Producto #${d.product_id}`}
+                                    </td>
+                                    <td>
+                                      <span
+                                        className="badge"
+                                        style={{ background: '#EF9F27' }}
+                                      >
+                                        {d.discount_type === 'PERCENTAGE'
+                                          ? `−${Number(d.discount_value)}%`
+                                          : `−${Number(d.discount_value)} /u base`}
+                                      </span>
+                                    </td>
+                                    <td>
+                                      <small>
+                                        {d.valid_from}
+                                        {d.valid_to
+                                          ? ` → ${d.valid_to}`
+                                          : ' → sin vencimiento'}
+                                      </small>
+                                    </td>
+                                    <td className="text-center">
+                                      {d.is_active ? 'Activa' : 'Inactiva'}
+                                    </td>
+                                    {isAdmin && !onlyView && (
+                                      <td className="text-end">
+                                        <button
+                                          type="button"
+                                          className="btn btn-sm btn-outline-primary me-1"
+                                          title="Editar"
+                                          onClick={() =>
+                                            abrirEditorDescuento(d)
+                                          }
+                                        >
+                                          <i className="bi bi-pencil"></i>
+                                        </button>
+                                        {d.is_active ? (
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm btn-outline-danger"
+                                            title="Desactivar"
+                                            onClick={() =>
+                                              handleDesactivarDescuento(d)
+                                            }
+                                          >
+                                            Desactivar
+                                          </button>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm btn-outline-success"
+                                            title="Reactivar"
+                                            onClick={() =>
+                                              handleReactivarDescuento(d)
+                                            }
+                                          >
+                                            Reactivar
+                                          </button>
+                                        )}
+                                      </td>
+                                    )}
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {isAdmin && !onlyView && !descuentoEditando && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-primary"
+                            onClick={() => abrirEditorDescuento()}
+                          >
+                            <i className="bi bi-plus-lg me-1"></i>Nuevo
+                            Descuento
+                          </button>
+                        )}
+
+                        {errorDescuento && (
+                          <div
+                            className="alert alert-danger py-2 mt-2 mb-2"
+                            style={{ fontSize: 13 }}
+                          >
+                            <i className="bi bi-exclamation-circle me-1"></i>
+                            {errorDescuento}
+                          </div>
+                        )}
+
+                        {isAdmin && !onlyView && descuentoEditando && (
+                          <form
+                            onSubmit={handleGuardarDescuento}
+                            className="border rounded p-2 mt-2"
+                          >
+                            <div className="row g-2 align-items-end">
+                              <div className="col-md-3">
+                                <label
+                                  htmlFor="desc-producto"
+                                  className="form-label small mb-1"
+                                >
+                                  Producto *
+                                </label>
+                                <select
+                                  id="desc-producto"
+                                  className="form-control form-control-sm"
+                                  value={formDescuento.product_id}
+                                  onChange={(e) =>
+                                    setFormDescuento({
+                                      ...formDescuento,
+                                      product_id: e.target.value,
+                                    })
+                                  }
+                                  disabled={!!formDescuento.id}
+                                >
+                                  <option value="">Seleccionar...</option>
+                                  {productosDescuento.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                      {p.nombre}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="col-md-2">
+                                <label
+                                  htmlFor="desc-tipo"
+                                  className="form-label small mb-1"
+                                >
+                                  Tipo *
+                                </label>
+                                <select
+                                  id="desc-tipo"
+                                  className="form-control form-control-sm"
+                                  value={formDescuento.discount_type}
+                                  onChange={(e) =>
+                                    setFormDescuento({
+                                      ...formDescuento,
+                                      discount_type: e.target.value,
+                                    })
+                                  }
+                                >
+                                  <option value="PERCENTAGE">
+                                    Porcentaje (%)
+                                  </option>
+                                  <option value="FIXED">
+                                    Fijo por unidad base
+                                  </option>
+                                </select>
+                              </div>
+                              <div className="col-md-2">
+                                <label
+                                  htmlFor="desc-valor"
+                                  className="form-label small mb-1"
+                                >
+                                  Valor *
+                                </label>
+                                <input
+                                  id="desc-valor"
+                                  type="number"
+                                  className="form-control form-control-sm"
+                                  step="0.01"
+                                  min="0.01"
+                                  placeholder={
+                                    formDescuento.discount_type === 'PERCENTAGE'
+                                      ? '10'
+                                      : '0.50'
+                                  }
+                                  value={formDescuento.discount_value}
+                                  onChange={(e) =>
+                                    setFormDescuento({
+                                      ...formDescuento,
+                                      discount_value: e.target.value,
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className="col-md-2">
+                                <label
+                                  htmlFor="desc-desde"
+                                  className="form-label small mb-1"
+                                >
+                                  Desde *
+                                </label>
+                                <input
+                                  id="desc-desde"
+                                  type="date"
+                                  className="form-control form-control-sm"
+                                  value={formDescuento.valid_from}
+                                  onChange={(e) =>
+                                    setFormDescuento({
+                                      ...formDescuento,
+                                      valid_from: e.target.value,
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className="col-md-2">
+                                <label
+                                  htmlFor="desc-hasta"
+                                  className="form-label small mb-1"
+                                >
+                                  Hasta
+                                </label>
+                                <input
+                                  id="desc-hasta"
+                                  type="date"
+                                  className="form-control form-control-sm"
+                                  value={formDescuento.valid_to}
+                                  onChange={(e) =>
+                                    setFormDescuento({
+                                      ...formDescuento,
+                                      valid_to: e.target.value,
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className="col-12 d-flex gap-2 mt-1">
+                                <button
+                                  type="submit"
+                                  className="btn btn-sm btn-primary"
+                                >
+                                  Guardar
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-secondary"
+                                  onClick={() => {
+                                    setDescuentoEditando(false);
+                                    setErrorDescuento('');
+                                  }}
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            </div>
+                          </form>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

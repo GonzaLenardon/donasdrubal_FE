@@ -64,6 +64,11 @@ const Sidebar = ({ isMobileOpen, closeSidebar }) => {
         { title: 'Depósitos', path: '/stock/depositos', icon: 'bi-building' },
         { title: 'Proveedores', path: '/stock/proveedores', icon: 'bi-truck' },
         { title: 'Saldos', path: '/stock/saldo', icon: 'bi-clipboard-data' },
+        {
+          title: 'Listas de Precios',
+          path: '/stock/listas-precios',
+          icon: 'bi-currency-dollar',
+        },
       ],
     },
     {
@@ -75,6 +80,11 @@ const Sidebar = ({ isMobileOpen, closeSidebar }) => {
           title: 'Remitos',
           path: '/stock/remitos',
           icon: 'bi-file-earmark-text-fill',
+        },
+        {
+          title: 'Facturación',
+          path: '/stock/facturacion',
+          icon: 'bi-receipt',
         },
       ],
     },

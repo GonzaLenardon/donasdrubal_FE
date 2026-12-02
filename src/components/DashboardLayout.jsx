@@ -29,6 +29,8 @@ const breadcrumbNames = {
   saldo: 'Saldos',
   compras: 'Compras',
   remitos: 'Remitos',
+  facturacion: 'Facturación',
+  'listas-precios': 'Listas de Precios',
 };
 
 const tabBreadcrumbNames = {

@@ -1,0 +1,108 @@
+// Don Asdrúbal CRM/ERM
+// Modelo lógico de listas de precios, promociones y descuentos por cliente.
+// Se usan customers y products como nombres conceptuales.
+// Reemplazarlos por los nombres físicos de las tablas existentes si difieren.
+
+Table customers {
+  id bigint [pk, increment]
+  price_list_id bigint [not null, ref: > price_lists.id, note: 'Lista de precios predeterminada del cliente']
+}
+
+Table products {
+  id bigint [pk, increment]
+}
+
+Table price_lists {
+  id bigint [pk, increment]
+  name varchar(120) [not null]
+  description varchar(500)
+  currency_id bigint
+  valid_from date
+  valid_to date
+  is_active boolean [not null, default: true]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    name
+  }
+}
+
+Table price_list_items {
+  id bigint [pk, increment]
+  price_list_id bigint [not null, ref: > price_lists.id]
+  product_id bigint [not null, ref: > products.id]
+  price decimal(15,2) [not null]
+  valid_from date
+  valid_to date
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (price_list_id, product_id, valid_from) [unique, name: 'uq_price_list_product_from']
+    product_id
+  }
+}
+
+Table promotions {
+  id bigint [pk, increment]
+  name varchar(150) [not null]
+  description varchar(500)
+  discount_type varchar(20) [not null, note: 'PERCENTAGE o FIXED']
+  discount_value decimal(15,2) [not null]
+  valid_from datetime [not null]
+  valid_to datetime [not null]
+  allow_customer_discount boolean [not null, default: false, note: 'Si es true, luego de la promoción se aplica el descuento particular del cliente']
+  is_active boolean [not null, default: true]
+  priority int [not null, default: 0, note: 'Usar para resolver promociones simultáneas si el negocio permite más de una']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (is_active, valid_from, valid_to)
+  }
+}
+
+Table promotion_products {
+  id bigint [pk, increment]
+  promotion_id bigint [not null, ref: > promotions.id]
+  product_id bigint [not null, ref: > products.id]
+  created_at timestamp
+
+  indexes {
+    (promotion_id, product_id) [unique, name: 'uq_promotion_product']
+    product_id
+  }
+}
+
+Table customer_product_discounts {
+  id bigint [pk, increment]
+  customer_id bigint [not null, ref: > customers.id]
+  product_id bigint [not null, ref: > products.id]
+  discount_type varchar(20) [not null, note: 'PERCENTAGE o FIXED']
+  discount_value decimal(15,2) [not null]
+  valid_from date
+  valid_to date
+  is_active boolean [not null, default: true]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (customer_id, product_id, valid_from) [unique, name: 'uq_customer_product_discount_from']
+    product_id
+    (is_active, valid_from, valid_to)
+  }
+}
+
+// NOTAS DE IMPLEMENTACIÓN
+// 1. El índice único con valid_from permite conservar distintos períodos,
+//    pero no impide que dos períodos se superpongan. El backend debe validarlo.
+// 2. Aplicar una regla equivalente a price_list_items para evitar vigencias
+//    superpuestas de un mismo producto dentro de una lista.
+// 3. Si no se necesita historial de precios/descuentos, simplificar los índices
+//    únicos a (price_list_id, product_id) y (customer_id, product_id).
+// 4. Definir una regla para promociones simultáneas: prioridad, exclusividad
+//    o selección de una única promoción aplicable.
+// 5. En el detalle de ventas/remitos guardar snapshots: precio_base,
+//    descuento_promocion, descuento_cliente, promoción_id y precio_final.
+//    No recalcular documentos históricos usando los precios actuales.
