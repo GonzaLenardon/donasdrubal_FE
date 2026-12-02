@@ -9,7 +9,6 @@ import ModalEliminar from './ModalEliminar';
 import ModalInformativo from './ModalInformativo';
 import Spinner from './Spinner';
 import { Modal } from 'bootstrap';
-import { stateColors } from '../utils/colors';
 import { useIsMobile } from '../hooks/useIsMobile';
 
 const Pozos = ({ cliente_id }) => {
@@ -59,6 +58,13 @@ const Pozos = ({ cliente_id }) => {
         ? prev.filter((i) => i !== pozoIdNum)
         : [...prev, pozoIdNum],
     );
+  };
+
+  const todosSeleccionados = pozos.length > 0 && pozos.every((pozo) => pozoId.includes(pozo.id));
+
+  const handleToggleTodosInforme = (e) => {
+    e.stopPropagation();
+    setPozoId(todosSeleccionados ? [] : pozos.map((pozo) => pozo.id));
   };
 
   const handleAbrirModalConclusion = () => {
@@ -217,139 +223,142 @@ const Pozos = ({ cliente_id }) => {
             </div>
           )}
 
-          {/* ── Grid de cards ── */}
-          <div className="pozos-grid">
-            {pozos.map((pozo) => {
-              const isSelected = pozoId.includes(pozo.id);
-              const estado = pozo?.muestrasAgua?.[0]?.estado;
+          {pozos.length > 0 && (
+            <div className="d-flex justify-content-end mb-3">
+              <label
+                className="pcard-chk-label"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <input
+                  type="checkbox"
+                  className="pcard-chk-input"
+                  checked={todosSeleccionados}
+                  onChange={handleToggleTodosInforme}
+                  aria-label="Seleccionar todos los pozos para generar informe"
+                />
+                <span className="pcard-chk-box">
+                  <i className="bi bi-check pcard-chk-icon"></i>
+                </span>
+                <span className="pcard-chk-text">Seleccionar todos para informe</span>
+              </label>
+            </div>
+          )}
 
-              const colorBadge =
-                estado === 'CERRADO'
-                  ? stateColors.COLOR_CERRADAS
-                  : estado === 'EN PROCESO'
-                    ? stateColors.COLOR_PROCESO
-                    : estado === 'PENDIENTE'
-                      ? stateColors.COLOR_PENDIENTES
-                      : '#6b7280';
-
-              return (
-                <div
-                  key={pozo.id}
-                  className={`pcard ${isSelected ? 'pcard--selected' : ''}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedPozo(pozo);
-                    setIsOpen(true);
-                    setOnlyView(true);
-                  }}
-                >
-                  {/* Top: nombre + badge */}
-                  <div className="pcard-top">
-                    <div className="pcard-top-left">
-                      <div>
-                        {isSelected && (
-                          <div className="pcard-sel-indicator">
-                            <i className="bi bi-check-circle-fill"></i>
-                            En informe
-                          </div>
-                        )}
-                        <p className="pcard-name">{pozo.nombre}</p>
-                        <p className="pcard-id">#{pozo.id}</p>
+          {/* Listado: tabla en escritorio y filas compactas en móvil */}
+          {isMobile ? (
+            <div className="container-table rounded shadow-lg">
+              {pozos.length === 0 ? (
+                <p className="text-center py-4 mb-0">No hay pozos registrados</p>
+              ) : (
+                <div className="pozos-mobile-list">
+                  {pozos.map((pozo) => {
+                    const isSelected = pozoId.includes(pozo.id);
+                    const estado = pozo?.muestrasAgua?.[0]?.estado || 'Sin muestras';
+                    return (
+                      <div className="pozos-mobile-row" key={pozo.id}>
+                        <div className="d-flex align-items-start gap-2">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={(e) => handleToggleInforme(e, pozo.id)}
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`Incluir ${pozo.nombre} en el informe`}
+                          />
+                          <button
+                            type="button"
+                            className="pozos-mobile-name"
+                            onClick={() => {
+                              setSelectedPozo(pozo);
+                              setIsOpen(true);
+                              setOnlyView(true);
+                            }}
+                          >
+                            <strong>{pozo.nombre}</strong>
+                            <small>#{pozo.id} · {pozo.establecimiento || '-'}</small>
+                          </button>
+                          <span className="table-badge-secondary">{estado}</span>
+                        </div>
+                        <div className="d-flex justify-content-end gap-2 mt-2">
+                          <button className="table-btn table-btn-view" onClick={() => {
+                            setSelectedPozo(pozo);
+                            navigate(`/clientes/${cliente_id}/pozos/${pozo.id}/muestras`);
+                          }}><i className="bi bi-eye me-1"></i>Ver</button>
+                          <button className="table-btn table-btn-edit" onClick={() => {
+                            setSelectedPozo(pozo);
+                            setOnlyView(false);
+                            setIsOpen(true);
+                          }}><i className="bi bi-pencil me-1"></i>Editar</button>
+                          {isAdmin && <button className="table-btn table-btn-delete" onClick={() => {
+                            setPozoAEliminar(pozo);
+                            setShowConfirmarDelete(true);
+                          }} aria-label={`Eliminar ${pozo.nombre}`}><i className="bi bi-trash3"></i></button>}
+                        </div>
                       </div>
-                    </div>
-                    <span
-                      className="pcard-badge"
-                      style={{ backgroundColor: colorBadge }}
-                    >
-                      {estado || 'Sin muestras'}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <label
-                        className="pcard-chk-label"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <input
-                          type="checkbox"
-                          className="pcard-chk-input"
-                          checked={isSelected}
-                          onChange={(e) => handleToggleInforme(e, pozo.id)}
-                        />
-                        <span className="pcard-chk-box">
-                          <i className="bi bi-check pcard-chk-icon"></i>
-                        </span>
-                        <span className="pcard-chk-text">Informe</span>
-                      </label>
-                  </div>
-
-                  {/* Datos */}
-                  <div className="pcard-data">
-                    <div className="pcard-row">
-                      <i className="bi bi-building pcard-row-icon"></i>
-                      <div>
-                        <span className="pcard-row-label">Establecimiento</span>
-                        <span className="pcard-row-val">
-                          {pozo.establecimiento}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="pcard-row">
-                      <i className="bi bi-geo-alt-fill pcard-row-icon"></i>
-                      <div>
-                        <span className="pcard-row-label">Coordenadas</span>
-                        <span className="pcard-row-val">
-                          {pozo.latitud}, {pozo.longitud}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Footer */}
-                  <div className="pcard-footer">
-                    <button
-                      className="btn btn-sm btn-outline-info"
-                      style={{ fontSize: 11, padding: '2px 8px', flex: 1 }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedPozo(pozo);
-                        navigate(
-                          `/clientes/${cliente_id}/pozos/${pozo.id}/muestras`,
-                        );
-                      }}
-                    >
-                      <i className="bi bi-eye me-1"></i>Ver
-                    </button>
-                    <button
-                      className="btn btn-sm btn-outline-light"
-                      style={{ fontSize: 11, padding: '2px 8px', flex: 1 }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedPozo(pozo);
-                        setOnlyView(false);
-                        setIsOpen(true);
-                      }}
-                    >
-                      <i className="bi bi-pencil me-1"></i>Editar
-                    </button>
-                    {isAdmin && (
-                      <button
-                        className="btn btn-sm btn-outline-danger"
-                        style={{ fontSize: 11, padding: '2px 8px' }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPozoAEliminar(pozo);
-                          setShowConfirmarDelete(true);
-                        }}
-                      >
-                        <i className="bi bi-trash3"></i>
-                      </button>
-                    )}
-                  </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
+              )}
+            </div>
+          ) : (
+            <div className="container-table rounded shadow-lg">
+              <div className="table-wrapper">
+                {pozos.length === 0 ? (
+                  <p className="text-center py-5 mb-0">No hay pozos registrados</p>
+                ) : (
+                  <table className="table mb-0">
+                    <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
+                      <tr>
+                        <th><i className="bi bi-droplet-half"></i>Pozo</th>
+                        <th><i className="bi bi-building"></i>Establecimiento</th>
+                        <th><i className="bi bi-geo-alt-fill"></i>Coordenadas</th>
+                        <th><i className="bi bi-flag-fill"></i>Estado</th>
+                        <th className="text-center"><i className="bi bi-file-earmark-pdf"></i>Informe</th>
+                        <th className="text-center"><i className="bi bi-gear"></i>Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pozos.map((pozo) => {
+                        const estado = pozo?.muestrasAgua?.[0]?.estado || 'Sin muestras';
+                        return (
+                          <tr key={pozo.id} onClick={() => {
+                            setSelectedPozo(pozo);
+                            setIsOpen(true);
+                            setOnlyView(true);
+                          }}>
+                            <td><span className="table-text fw-semibold">{pozo.nombre}</span><br /><small>#{pozo.id}</small></td>
+                            <td><span className="table-text">{pozo.establecimiento || '-'}</span></td>
+                            <td><span className="table-text">{pozo.latitud}, {pozo.longitud}</span></td>
+                            <td><span className="table-badge-secondary">{estado}</span></td>
+                            <td className="text-center">
+                              <input type="checkbox" checked={pozoId.includes(pozo.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => handleToggleInforme(e, pozo.id)} aria-label={`Incluir ${pozo.nombre} en el informe`} />
+                            </td>
+                            <td><div className="table-actions">
+                              <button className="table-btn table-btn-view" onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedPozo(pozo);
+                                navigate(`/clientes/${cliente_id}/pozos/${pozo.id}/muestras`);
+                              }} title="Ver muestras"><i className="bi bi-eye"></i></button>
+                              <button className="table-btn table-btn-edit" onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedPozo(pozo);
+                                setOnlyView(false);
+                                setIsOpen(true);
+                              }} title="Editar pozo"><i className="bi bi-pencil"></i></button>
+                              {isAdmin && <button className="table-btn table-btn-delete" onClick={(e) => {
+                                e.stopPropagation();
+                                setPozoAEliminar(pozo);
+                                setShowConfirmarDelete(true);
+                              }} title="Eliminar pozo"><i className="bi bi-trash3"></i></button>}
+                            </div></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
