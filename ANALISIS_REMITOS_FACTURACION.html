@@ -127,7 +127,7 @@
       <header class="hero">
         <p class="eyebrow">Resumen de análisis</p>
         <h1>Remitos y Facturación</h1>
-        <p>Resumen de la necesidad planteada, el estado actual del sistema, las decisiones tomadas y los puntos comerciales que todavía requieren definición.</p>
+        <p>Resumen de la necesidad planteada, el estado actual del sistema, las decisiones tomadas, las reglas comerciales definidas y el estado de la implementación.</p>
       </header>
 
       <section class="section">
@@ -214,20 +214,35 @@
         <p>Las operaciones de reservar, facturar, convertir, liberar y aplicar override deben validar cliente, estado del remito, saldo por ítem y reservas existentes dentro de transacciones con bloqueos comunes. La interfaz mostrará las reservas y su motivo, pero el bloqueo efectivo lo aplica la API.</p>
         <div class="callout info"><strong>Resultado esperado:</strong> se puede facturar, por ejemplo, una cantidad parcial de A y otra de C; o preparar una selección de varios remitos que alcance el importe objetivo, reservarla y convertirla en factura conservando el mismo detalle.</div>
 
-        <h2 style="margin-top: 28px">6. Definiciones comerciales pendientes</h2>
-        <p>La decisión de incorporar precios está tomada, pero faltan estas reglas para fijar la unidad y el cálculo:</p>
+        <h2 style="margin-top: 28px">6. Definiciones comerciales resueltas</h2>
+        <p>Las reglas que estaban pendientes quedaron definidas durante el desarrollo:</p>
         <ol>
-          <li>¿El precio se cargará por presentación comercial —por ejemplo, por bidón— o por unidad base —litro/kg—?</li>
-          <li>¿Se permiten fracciones de una presentación o solo unidades enteras?</li>
-          <li>¿El precio incluye impuestos? ¿Se aplican descuentos?</li>
-          <li>¿Se permiten precios manuales excepcionales en una prefactura si falta el precio del catálogo?</li>
-          <li>¿Las reservas vencen automáticamente? Si es así, ¿cuál es el plazo predeterminado?</li>
+          <li><strong>Unidad del precio:</strong> por unidad base (litro/kg). La cantidad presentada y editada en pantalla es la misma que controla el saldo.</li>
+          <li><strong>Fracciones:</strong> permitidas (cantidades con decimales, validadas a 4 decimales).</li>
+          <li><strong>Impuestos y descuentos:</strong> precios netos en la lista + tabla de alícuotas (<code>tax_rates</code>) aplicada por producto (IVA 21% por defecto). Descuento particular por cliente sobre el producto (<code>customer_product_discounts</code>: porcentaje o fijo por unidad base, vigencia por fecha, sin solapes) aplicado sobre el precio de lista y congelado en la línea al cotizar; sin promociones.</li>
+          <li><strong>Precios manuales excepcionales:</strong> no se permiten. Una línea sin precio vigente bloquea la cotización completa con error explícito (<code>SIN_PRECIO_VIGENTE</code>), nunca se computa como cero.</li>
+          <li><strong>Moneda:</strong> una moneda por lista de precios (USD en la lista General); mezclar monedas en un detalle se rechaza.</li>
+          <li><strong>Vigencia de precios:</strong> por fecha (<code>valid_from</code>/<code>valid_to</code>, inclusivos), eligiendo el registro más reciente. Sin vigencias programadas ni promociones.</li>
+          <li><strong>Reservas:</strong> no vencen automáticamente; se liberan manualmente desde la UI.</li>
+          <li><strong>Punto de cálculo:</strong> el precio se cotiza y congela al reservar (prefactura) o al facturar. La conversión reutiliza los precios congelados de la prefactura.</li>
+          <li><strong>Anticipos:</strong> registran importe opcional (<code>total_externo</code>) sin líneas de remito.</li>
         </ol>
-        <div class="callout purple"><strong>Recomendación de análisis:</strong> definir la unidad comercial antes de implementar el precio. La cantidad base puede seguir usándose internamente para controlar saldos, mientras la pantalla presenta la unidad que utiliza el usuario.</div>
-      </section>
 
-      <section class="section">
-        <h2>7. Fuentes consultadas</h2>
+        <h2 style="margin-top: 28px">7. Estado de implementación</h2>
+        <p>El plan de la sección 5 se ejecutó en ocho fases (ver <code>CHANGELOG.md</code> de la rama <code>facturacionremitos</code>):</p>
+        <ul>
+          <li><strong>Fase 1 — Esquema:</strong> migración con <code>tax_rates</code>, <code>price_lists</code>, <code>price_list_items</code>, <code>prefacturas</code>, <code>prefactura_items</code> y <code>factura_items</code>; columnas <code>cuit_cliente</code>/<code>total_calculado</code>/<code>total_externo</code>; migración de datos de <code>remito_facturas</code> a <code>factura_items</code> (filas legado por remito).</li>
+          <li><strong>Fase 2 — Pricing:</strong> <code>pricingService</code> con resolución de precio vigente por cliente/fecha, cálculo neto+IVA por línea y cotización de detalle con fallos agregados.</li>
+          <li><strong>Fase 3 — Saldos:</strong> disponible por ítem = despachado − facturado − reservado − legado (atribuido proporcionalmente por remito).</li>
+          <li><strong>Fase 4 — Flujo:</strong> facturación por ítem con lock transaccional, prefacturas (borrador → reservada → convertida/liberada), cotización previa, edición de datos externos de factura y anulación con reversión de reserva.</li>
+          <li><strong>Fase 5 — UI:</strong> <code>ModalFactura</code> por ítem con preview de cotización en vivo, pestañas Facturas/Prefacturas en <code>Facturacion.jsx</code>, detalle por ítem con desglose neto/IVA/total, edición de comprobante externo y conversión con selección parcial.</li>
+          <li><strong>Fase 6 — Configuración de precios:</strong> pantalla <code>ListasPrecios.jsx</code> (menú Stock) para administrar listas, precios netos por variante con vigencia sin solapes y alícuotas de IVA (soft-delete en todos). Selectores de lista de precios en Clientes y de alícuota en Productos. Backend con endpoints <code>/stock/alicuotas</code> y <code>/stock/listas-precios</code> (lectura abierta, escritura solo Administrador) y validaciones de asignaciones.</li>
+          <li><strong>Fase 7 — Reservas visibles en remitos:</strong> saldos de remito con <code>reservado_facturacion</code>/<code>prefacturas_reserva</code>, badge "Reservado" con detalle de la prefactura en listado/detalle, filtro "Reservado (prefactura)" y motivo de bloqueo "Reservado en prefactura #X" al facturar; el disponible por ítem y el saldo por remito descuentan lo reservado.</li>
+          <li><strong>Fase 8 — Descuentos por cliente:</strong> tabla <code>customer_product_discounts</code> (cliente + producto, <code>PERCENTAGE</code>/<code>FIXED</code> por unidad base, vigencia por fecha sin solapes, soft-delete). <code>pricingService</code> aplica el descuento vigente sobre el precio de lista (limitado a 0) y lo congela en la línea (<code>precio_lista_unitario</code>/<code>descuento_tipo</code>/<code>descuento_valor</code>) al reservar o facturar; quitarlo no altera lo ya facturado. Endpoints <code>/stock/descuentos-cliente</code> (lectura abierta, escritura solo Administrador). UI: sección "Descuentos de Precios" dentro del formulario de Cliente (alta/edición inline por producto), columna Descuento en la preview de <code>ModalFactura</code> y en el detalle de facturas y prefacturas.</li>
+        </ul>
+        <div class="callout info"><strong>Verificación:</strong> 59 tests de backend (<code>npm test</code>), smokes end-to-end de todos los contratos JSON que consume la UI (disponible, cotizar, alta con líneas, prefacturas, conversión, edición de datos, reversión, reservas visibles y descuentos), lint sin regresión (84 problemas de base) y build de producción OK.</div>
+
+        <h2 style="margin-top: 28px">8. Fuentes consultadas</h2>
         <p>Referencias revisadas en el frontend y en el backend hermano:</p>
         <ul class="source-list">
           <li><span class="path">donAsdrubal/src/components/ModalFactura.jsx: 82–130, 264–357</span><span class="source-note">Selección actual por remito, cantidad global y validaciones.</span></li>
@@ -245,7 +260,7 @@
         </ul>
       </section>
 
-      <p class="footer">Documento de análisis y propuesta funcional de Remitos y Facturación. Las reglas comerciales pendientes están señaladas por separado.</p>
+      <p class="footer">Documento de análisis, propuesta y estado final de Remitos y Facturación. Las reglas comerciales están definidas en la sección 6 y el estado de la implementación en la sección 7.</p>
     </main>
   </body>
 </html>

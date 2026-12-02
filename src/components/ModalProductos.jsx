@@ -5,6 +5,7 @@ import { allRubros } from '../api/rubros';
 import { allSubrubros } from '../api/subrubros';
 import { allPresentations } from '../api/productos';
 import { upVariant, delVariant, allVariants } from '../api/productVariants';
+import { allAlicuotas } from '../api/alicuotas';
 
 const ModalProductos = ({ producto, onlyView, onClose, onSave }) => {
   const [form, setForm] = useState({
@@ -13,9 +14,11 @@ const ModalProductos = ({ producto, onlyView, onClose, onSave }) => {
     activo: true,
     rubro_id: '',
     subrubro_id: '',
+    tax_rate_id: '',
   });
   const [rubros, setRubros] = useState([]);
   const [subrubros, setSubrubros] = useState([]);
+  const [alicuotas, setAlicuotas] = useState([]);
   const [presentaciones, setPresentaciones] = useState([]);
   const [presentacionSeleccionada, setPresentacionSeleccionada] = useState('');
   const [codigoVariante, setCodigoVariante] = useState('');
@@ -41,6 +44,7 @@ const ModalProductos = ({ producto, onlyView, onClose, onSave }) => {
         activo: producto.activo ?? true,
         rubro_id: producto.rubro_id || '',
         subrubro_id: producto.subrubro_id || '',
+        tax_rate_id: producto.tax_rate_id || '',
       });
       setImagePreview(producto.imagen || null);
       cargarVariantesExistentes(producto.id);
@@ -57,12 +61,14 @@ const ModalProductos = ({ producto, onlyView, onClose, onSave }) => {
 
   const cargarDatos = async () => {
     try {
-      const [resRubros, resPresentaciones] = await Promise.all([
+      const [resRubros, resPresentaciones, resAlicuotas] = await Promise.all([
         allRubros(),
         allPresentations(),
+        allAlicuotas(),
       ]);
       setRubros(resRubros.data || []);
       setPresentaciones(resPresentaciones.data || []);
+      setAlicuotas(resAlicuotas.data || []);
     } catch (error) {
       console.error('Error al cargar datos:', error);
     }
@@ -312,6 +318,27 @@ const ModalProductos = ({ producto, onlyView, onClose, onSave }) => {
                   </Form.Group>
                 </div>
               </div>
+
+              <Form.Group className="mb-3">
+                <Form.Label>Alícuota de IVA</Form.Label>
+                <Form.Select
+                  value={form.tax_rate_id}
+                  onChange={(e) => setForm({ ...form, tax_rate_id: e.target.value })}
+                  disabled={onlyView}
+                >
+                  <option value="">Seleccionar (necesaria para cotizar)</option>
+                  {alicuotas
+                    .filter(
+                      (a) =>
+                        a.activo || String(a.id) === String(form.tax_rate_id),
+                    )
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.nombre} ({Number(a.porcentaje)}%)
+                      </option>
+                    ))}
+                </Form.Select>
+              </Form.Group>
 
               <Form.Group className="mb-3">
                 <Form.Check

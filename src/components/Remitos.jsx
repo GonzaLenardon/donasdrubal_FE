@@ -304,8 +304,12 @@ const Remitos = () => {
 
       if (filtroFacturacion) {
         if (remito.destination_warehouse_id) return false;
-        const estadoFact = remito.estado_facturacion || 'NO_FACTURADO';
-        if (estadoFact !== filtroFacturacion) return false;
+        if (filtroFacturacion === 'RESERVADO') {
+          if ((remito.prefacturas_reserva || []).length === 0) return false;
+        } else {
+          const estadoFact = remito.estado_facturacion || 'NO_FACTURADO';
+          if (estadoFact !== filtroFacturacion) return false;
+        }
       }
 
       return true;
@@ -376,6 +380,22 @@ const Remitos = () => {
         title="Estado de facturación"
       >
         {FACTURACION_LABELS[estado] || estado}
+      </span>
+    );
+  };
+
+  const renderBadgeReserva = (remito) => {
+    const reservas = remito?.prefacturas_reserva || [];
+    if (reservas.length === 0) return null;
+    const ids = reservas.map((p) => `#${p.prefactura_id}`).join(', ');
+    const cant = Number(remito.reservado_facturacion || 0).toFixed(2);
+    return (
+      <span
+        className="lista-badge"
+        style={{ backgroundColor: '#EF9F27' }}
+        title={`Reservado en prefactura ${ids} (${cant} u. base)`}
+      >
+        Reservado
       </span>
     );
   };
@@ -579,6 +599,16 @@ const Remitos = () => {
             Facturación: {Number(remitoSeleccionado.facturado ?? 0).toFixed(2)}{' '}
             de {Number(remitoSeleccionado.total_remitido ?? 0).toFixed(2)} (
             {renderBadgeFacturacion(remitoSeleccionado.estado_facturacion)})
+            {renderBadgeReserva(remitoSeleccionado) && (
+              <>
+                {' · '}
+                {renderBadgeReserva(remitoSeleccionado)}
+                <small className="text-muted ms-1">
+                  {Number(remitoSeleccionado.reservado_facturacion ?? 0).toFixed(2)}{' '}
+                  u. base reservadas
+                </small>
+              </>
+            )}
           </span>
         </div>
       )}
@@ -997,6 +1027,7 @@ const Remitos = () => {
               <option value="NO_FACTURADO">Sin facturar</option>
               <option value="PARCIAL">Parcial</option>
               <option value="FACTURADO">Facturado</option>
+              <option value="RESERVADO">Reservado (prefactura)</option>
             </select>
           </div>
 
@@ -1086,6 +1117,8 @@ const Remitos = () => {
                           </span>
                           {!remito.destination_warehouse_id &&
                             renderBadgeFacturacion(remito.estado_facturacion)}
+                          {!remito.destination_warehouse_id &&
+                            renderBadgeReserva(remito)}
                         </div>
                         <small className="lista-card__dato">
                           {remito.destination_warehouse_id
@@ -1194,7 +1227,10 @@ const Remitos = () => {
                           {remito.destination_warehouse_id ? (
                             <span className="text-muted">—</span>
                           ) : (
-                            renderBadgeFacturacion(remito.estado_facturacion)
+                            <>
+                              {renderBadgeFacturacion(remito.estado_facturacion)}
+                              {renderBadgeReserva(remito)}
+                            </>
                           )}
                         </td>
                         <td className="text-end">
