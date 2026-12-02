@@ -104,6 +104,46 @@
   gap: 10px;
 }
 
+.pozos-mobile-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pozos-mobile-row {
+  padding: 0.9rem 0.75rem;
+  border-bottom: 1px solid var(--color-gray-200);
+}
+
+.pozos-mobile-row:last-child {
+  border-bottom: 0;
+}
+
+.pozos-mobile-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin-top: 0.2rem;
+  accent-color: #22c55e;
+  flex-shrink: 0;
+}
+
+.pozos-mobile-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-gray-700);
+  text-align: left;
+}
+
+.pozos-mobile-name small {
+  color: var(--color-gray-600);
+  overflow-wrap: anywhere;
+}
+
 /* ── Card individual ────────────────────────────────────────────────────────── */
 .pcard {
   background: rgba(255, 255, 255, 0.07);
