@@ -28,13 +28,36 @@ const TIPOS_CLIENTE = [
   { value: 'c', label: 'Tipo C' },
 ];
 
+const ESTADOS = [
+  { value: 'pendiente', label: 'Pendiente' },
+  { value: 'en proceso', label: 'En proceso' },
+  { value: 'cerrado', label: 'Cerrado' },
+];
+
 const NOMBRE_SERVICIO = Object.fromEntries(
   SERVICIOS.map(({ value, label }) => [value, label]),
+);
+
+const NOMBRE_ESTADO = Object.fromEntries(
+  ESTADOS.map(({ value, label }) => [value.toUpperCase(), label]),
 );
 
 const NOMBRE_TIPO_CLIENTE = Object.fromEntries(
   TIPOS_CLIENTE.map(({ value, label }) => [value, label]),
 );
+
+const CLASE_ESTADO = {
+  PENDIENTE: 'informe-crm__status--pending',
+  'EN PROCESO': 'informe-crm__status--in-progress',
+  CERRADO: 'informe-crm__status--closed',
+  VENCIDO: 'informe-crm__status--in-progress',
+};
+
+const mostrarEstado = (estado) => {
+  if (!estado) return 'Sin estado';
+  const codigo = String(estado).trim().toUpperCase();
+  return NOMBRE_ESTADO[codigo] ?? codigo;
+};
 
 const mostrarTipoCliente = (tipo) => {
   if (!tipo) return 'Sin tipo';
@@ -52,6 +75,7 @@ const InformeCrm = () => {
   const [ingenieroId, setIngenieroId] = useState('');
   const [servicios, setServicios] = useState(SERVICIOS.map(({ value }) => value));
   const [tiposCliente, setTiposCliente] = useState([]);
+  const [estados, setEstados] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [ingenieros, setIngenieros] = useState([]);
   const [informe, setInforme] = useState(null);
@@ -112,6 +136,7 @@ const InformeCrm = () => {
     setIngenieroId('');
     setServicios(SERVICIOS.map(({ value }) => value));
     setTiposCliente([]);
+    setEstados([]);
     setInforme(null);
     setError('');
   };
@@ -143,6 +168,7 @@ const InformeCrm = () => {
       ...(clienteId ? { clienteId: Number(clienteId) } : {}),
       ...(ingenieroId ? { ingenieroId: Number(ingenieroId) } : {}),
       ...(tiposCliente.length ? { tiposCliente } : {}),
+      ...(estados.length ? { estados } : {}),
     };
 
     setGenerando(true);
@@ -185,6 +211,10 @@ const InformeCrm = () => {
         Filtro: 'Tipos de cliente',
         Valor: informe.filtros.tiposCliente?.join(', ') || 'Todos',
       },
+      {
+        Filtro: 'Estados',
+        Valor: informe.filtros.estados?.map((estado) => mostrarEstado(estado)).join(', ') || 'Todos',
+      },
     ];
     const indicadores = [
       {
@@ -220,6 +250,7 @@ const InformeCrm = () => {
         'Tipo de cliente': mostrarTipoCliente(fila.tipoCliente),
         Ingeniero: fila.ingeniero,
         Servicio: NOMBRE_SERVICIO[fila.servicio] ?? fila.servicio,
+        Estado: mostrarEstado(fila.estado),
         Fecha: fila.fecha,
         'ID de actividad': fila.id,
       })),
@@ -229,6 +260,7 @@ const InformeCrm = () => {
           'Tipo de cliente',
           'Ingeniero',
           'Servicio',
+          'Estado',
           'Fecha',
           'ID de actividad',
         ],
@@ -399,6 +431,23 @@ const InformeCrm = () => {
             ))}
           </div>
         </fieldset>
+        <fieldset className="informe-crm__choices">
+          <legend>
+            Estados <small>Sin selección incluye todos</small>
+          </legend>
+          <div className="informe-crm__choice-list">
+            {ESTADOS.map(({ value, label }) => (
+              <label className="informe-crm__choice" key={value}>
+                <input
+                  type="checkbox"
+                  checked={estados.includes(value)}
+                  onChange={() => alternarValor(value, setEstados)}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         {!filtroServiciosValido && (
           <div className="informe-crm__validation" role="status">
             Seleccioná al menos un servicio para generar el informe.
@@ -500,6 +549,7 @@ const InformeCrm = () => {
                       <th>Tipo de cliente</th>
                       <th>Ingeniero</th>
                       <th>Servicio</th>
+                      <th>Estado</th>
                       <th>Fecha</th>
                       <th>ID</th>
                     </tr>
@@ -515,13 +565,20 @@ const InformeCrm = () => {
                             {NOMBRE_SERVICIO[fila.servicio] ?? fila.servicio}
                           </span>
                         </td>
+                        <td>
+                          <span
+                            className={`informe-crm__status ${CLASE_ESTADO[String(fila.estado ?? '').trim().toUpperCase()] ?? ''}`}
+                          >
+                            {mostrarEstado(fila.estado)}
+                          </span>
+                        </td>
                         <td>{fila.fecha}</td>
                         <td className="informe-crm__id">{fila.id}</td>
                       </tr>
                     ))}
                     {informe.sinResultados && (
                       <tr>
-                        <td colSpan="6" className="informe-crm__empty">
+                        <td colSpan="7" className="informe-crm__empty">
                           No se encontraron actividades para los filtros
                           seleccionados.
                         </td>
