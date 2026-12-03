@@ -396,6 +396,11 @@
   padding: clamp(18px, 3vw, 28px);
 }
 
+.informe-crm__preview-actions {
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
 .informe-crm__preview-heading {
   align-items: flex-end;
   margin-bottom: 18px;

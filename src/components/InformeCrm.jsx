@@ -312,26 +312,6 @@ const InformeCrm = () => {
           </h1>
           <p>Filtrá, revisá y exportá la actividad del equipo y sus clientes.</p>
         </div>
-        {informe && (
-          <div className="informe-crm__header-actions">
-            <button
-              type="button"
-              className="informe-crm__button informe-crm__button--quiet"
-              onClick={() => window.print()}
-            >
-              <Printer size={17} />
-              Guardar como PDF
-            </button>
-            <button
-              type="button"
-              className="informe-crm__button informe-crm__button--primary"
-              onClick={exportarExcel}
-            >
-              <FileSpreadsheet size={17} />
-              Exportar Excel
-            </button>
-          </div>
-        )}
       </header>
 
       <form className="informe-crm__filters" onSubmit={handleGenerar}>
@@ -436,6 +416,24 @@ const InformeCrm = () => {
 
       {informe ? (
         <section className="informe-crm__preview" aria-live="polite">
+          <div className="informe-crm__header-actions informe-crm__preview-actions">
+            <button
+              type="button"
+              className="informe-crm__button informe-crm__button--quiet"
+              onClick={() => window.print()}
+            >
+              <Printer size={17} />
+              Guardar como PDF
+            </button>
+            <button
+              type="button"
+              className="informe-crm__button informe-crm__button--primary"
+              onClick={exportarExcel}
+            >
+              <FileSpreadsheet size={17} />
+              Exportar Excel
+            </button>
+          </div>
           <div className="informe-crm__section-heading informe-crm__preview-heading">
             <div>
               <span className="informe-crm__section-kicker">02 / VISTA PREVIA</span>
