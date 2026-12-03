@@ -78,6 +78,8 @@ const InformeCrm = () => {
   const [estados, setEstados] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [ingenieros, setIngenieros] = useState([]);
+  const [busquedaCliente, setBusquedaCliente] = useState('');
+  const [busquedaIngeniero, setBusquedaIngeniero] = useState('');
   const [informe, setInforme] = useState(null);
   const [cargandoOpciones, setCargandoOpciones] = useState(true);
   const [generando, setGenerando] = useState(false);
@@ -128,6 +130,33 @@ const InformeCrm = () => {
       ),
     [informe],
   );
+
+  const clientesFiltrados = useMemo(() => {
+    const busqueda = busquedaCliente.trim().toLocaleLowerCase('es-AR');
+    return busqueda ? clientes.filter((cliente) =>
+      (cliente.razon_social || `Cliente ${cliente.id}`).toLocaleLowerCase('es-AR').includes(busqueda),
+    ) : clientes;
+  }, [busquedaCliente, clientes]);
+
+  const ingenierosFiltrados = useMemo(() => {
+    const busqueda = busquedaIngeniero.trim().toLocaleLowerCase('es-AR');
+    return busqueda ? ingenieros.filter((ingeniero) =>
+      (ingeniero.nombre || `Ingeniero ${ingeniero.id}`).toLocaleLowerCase('es-AR').includes(busqueda),
+    ) : ingenieros;
+  }, [busquedaIngeniero, ingenieros]);
+
+  const aplicarRangoRapido = (tipo) => {
+    const hoy = new Date();
+    const hasta = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    let desde = new Date(hasta);
+    if (tipo === '7dias') desde.setDate(desde.getDate() - 6);
+    if (tipo === 'mes') desde = new Date(hasta.getFullYear(), hasta.getMonth(), 1);
+    if (tipo === 'trimestre') desde = new Date(hasta.getFullYear(), Math.floor(hasta.getMonth() / 3) * 3, 1);
+    const aIso = (fecha) => `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+    setFechaInicio(aIso(desde));
+    setFechaFin(aIso(hasta));
+    setInforme(null);
+  };
 
   const limpiarFiltros = () => {
     setFechaInicio('');
@@ -309,7 +338,7 @@ const InformeCrm = () => {
         <div className="informe-crm__section-heading">
           <div>
             <span className="informe-crm__section-kicker">01 / CRITERIOS</span>
-            <h2>Definí tu consulta</h2>
+            <h2>Defini tu consulta</h2>
           </div>
           <button
             type="button"
@@ -321,160 +350,83 @@ const InformeCrm = () => {
           </button>
         </div>
 
-        <div className="informe-crm__filter-grid">
-          <label className="informe-crm__field">
-            <span>
-              <CalendarDays size={15} /> Desde <b>*</b>
-            </span>
-            <input
-              type="date"
-              required
-              max={fechaFin || undefined}
-              value={fechaInicio}
-              onChange={(event) => {
-                setFechaInicio(event.target.value);
-                setInforme(null);
-              }}
-            />
-          </label>
-          <label className="informe-crm__field">
-            <span>
-              <CalendarDays size={15} /> Hasta <b>*</b>
-            </span>
-            <input
-              type="date"
-              required
-              min={fechaInicio || undefined}
-              value={fechaFin}
-              onChange={(event) => {
-                setFechaFin(event.target.value);
-                setInforme(null);
-              }}
-            />
-          </label>
-          <label className="informe-crm__field">
-            <span>
-              <Users size={15} /> Cliente
-            </span>
-            <select
-              value={clienteId}
-              disabled={cargandoOpciones}
-              onChange={(event) => {
-                setClienteId(event.target.value);
-                setInforme(null);
-              }}
-            >
-              <option value="">Todos los clientes</option>
-              {clientes.map((cliente) => (
-                <option key={cliente.id} value={cliente.id}>
-                  {cliente.razon_social || `Cliente ${cliente.id}`}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="informe-crm__field">
-            <span>
-              <UserRoundCog size={15} /> Ingeniero
-            </span>
-            <select
-              value={ingenieroId}
-              disabled={cargandoOpciones}
-              onChange={(event) => {
-                setIngenieroId(event.target.value);
-                setInforme(null);
-              }}
-            >
-              <option value="">Todos los ingenieros</option>
-              {ingenieros.map((ingeniero) => (
-                <option key={ingeniero.id} value={ingeniero.id}>
-                  {ingeniero.nombre || `Ingeniero ${ingeniero.id}`}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="informe-crm__filter-row informe-crm__filter-row--dates">
+          <section className="informe-crm__filter-group informe-crm__filter-group--required" aria-label="Rango de fechas obligatorio">
+            <h3>Período <b>*</b></h3>
+            <div className="informe-crm__date-fields">
+              <label className="informe-crm__field">
+                <span><CalendarDays size={15} /> Desde <b>*</b></span>
+                <input type="date" lang="es-AR" required max={fechaFin || undefined} value={fechaInicio} onChange={(event) => { setFechaInicio(event.target.value); setInforme(null); }} />
+              </label>
+              <label className="informe-crm__field">
+                <span><CalendarDays size={15} /> Hasta <b>*</b></span>
+                <input type="date" lang="es-AR" required min={fechaInicio || undefined} value={fechaFin} onChange={(event) => { setFechaFin(event.target.value); setInforme(null); }} />
+              </label>
+            </div>
+          </section>
+          <section className="informe-crm__filter-group informe-crm__quick-ranges" aria-label="Rangos rápidos">
+            <h3>Accesos rápidos</h3>
+            <div className="informe-crm__quick-range-list">
+              <button type="button" onClick={() => aplicarRangoRapido('7dias')}>Últimos 7 días</button>
+              <button type="button" onClick={() => aplicarRangoRapido('mes')}>Este mes</button>
+              <button type="button" onClick={() => aplicarRangoRapido('trimestre')}>Este trimestre</button>
+            </div>
+          </section>
         </div>
 
-        <fieldset className="informe-crm__choices">
-          <legend>Servicios incluidos</legend>
-          <div className="informe-crm__choice-list">
-            {SERVICIOS.map(({ value, label }) => (
-              <label className="informe-crm__choice" key={value}>
-                <input
-                  type="checkbox"
-                  checked={servicios.includes(value)}
-                  onChange={() =>
-                    alternarValor(value, setServicios)
-                  }
-                />
-                <span>{label}</span>
-              </label>
-            ))}
+        <div className="informe-crm__filter-row informe-crm__filter-row--entities">
+          <div className="informe-crm__field">
+            <label htmlFor="informe-crm-cliente"><Users size={15} /> Cliente</label>
+            {clientes.length > 8 && <input className="informe-crm__search" type="search" placeholder="Buscar cliente…" value={busquedaCliente} onChange={(event) => setBusquedaCliente(event.target.value)} />}
+            <select id="informe-crm-cliente" value={clienteId} disabled={cargandoOpciones} onChange={(event) => { setClienteId(event.target.value); setInforme(null); }}>
+              <option value="">Todos los clientes</option>
+              {clientesFiltrados.map((cliente) => <option key={cliente.id} value={cliente.id}>{cliente.razon_social || `Cliente ${cliente.id}`}</option>)}
+            </select>
           </div>
-        </fieldset>
+          <div className="informe-crm__field">
+            <label htmlFor="informe-crm-ingeniero"><UserRoundCog size={15} /> Ingeniero</label>
+            {ingenieros.length > 8 && <input className="informe-crm__search" type="search" placeholder="Buscar ingeniero…" value={busquedaIngeniero} onChange={(event) => setBusquedaIngeniero(event.target.value)} />}
+            <select id="informe-crm-ingeniero" value={ingenieroId} disabled={cargandoOpciones} onChange={(event) => { setIngenieroId(event.target.value); setInforme(null); }}>
+              <option value="">Todos los ingenieros</option>
+              {ingenierosFiltrados.map((ingeniero) => <option key={ingeniero.id} value={ingeniero.id}>{ingeniero.nombre || `Ingeniero ${ingeniero.id}`}</option>)}
+            </select>
+          </div>
+        </div>
 
-        <fieldset className="informe-crm__choices">
-          <legend>
-            Tipos de cliente <small>Sin selección incluye todos</small>
-          </legend>
-          <div className="informe-crm__choice-list">
-            {TIPOS_CLIENTE.map(({ value, label }) => (
-              <label className="informe-crm__choice" key={value}>
-                <input
-                  type="checkbox"
-                  checked={tiposCliente.includes(value)}
-                  onChange={() =>
-                    alternarValor(value, setTiposCliente)
-                  }
-                />
-                <span>{label}</span>
-              </label>
-            ))}
+        <div className="informe-crm__filter-row informe-crm__filter-row--choices">
+          <fieldset className="informe-crm__choices">
+            <legend>Servicios incluidos <small>Elegí al menos uno</small></legend>
+            <div className="informe-crm__choice-list">
+              {SERVICIOS.map(({ value, label }) => <label className="informe-crm__choice" key={value}><input type="checkbox" checked={servicios.includes(value)} onChange={() => alternarValor(value, setServicios)} /><span>{label}</span></label>)}
+            </div>
+          </fieldset>
+          <fieldset className="informe-crm__choices">
+            <legend>Tipos de cliente <small>Sin selección incluye todos</small></legend>
+            <div className="informe-crm__choice-list">
+              {TIPOS_CLIENTE.map(({ value, label }) => <label className="informe-crm__choice" key={value}><input type="checkbox" checked={tiposCliente.includes(value)} onChange={() => alternarValor(value, setTiposCliente)} /><span>{label}</span></label>)}
+            </div>
+          </fieldset>
+        </div>
+
+        <div className="informe-crm__filter-row informe-crm__filter-row--final">
+          <fieldset className="informe-crm__choices">
+            <legend>Estados <small>Sin selección incluye todos</small></legend>
+            <div className="informe-crm__choice-list">
+              {ESTADOS.map(({ value, label }) => <label className="informe-crm__choice" key={value}><input type="checkbox" checked={estados.includes(value)} onChange={() => alternarValor(value, setEstados)} /><span>{label}</span></label>)}
+            </div>
+          </fieldset>
+          <div className="informe-crm__filter-actions">
+            <span>* El rango de fechas es obligatorio.</span>
+            <button type="submit" className="informe-crm__button informe-crm__button--primary" disabled={!permitirGenerar}>
+              {generando ? <><span className="informe-crm__spinner" aria-hidden="true" /> Consultando…</> : <><Activity size={17} /> Consultar</>}
+            </button>
           </div>
-        </fieldset>
-        <fieldset className="informe-crm__choices">
-          <legend>
-            Estados <small>Sin selección incluye todos</small>
-          </legend>
-          <div className="informe-crm__choice-list">
-            {ESTADOS.map(({ value, label }) => (
-              <label className="informe-crm__choice" key={value}>
-                <input
-                  type="checkbox"
-                  checked={estados.includes(value)}
-                  onChange={() => alternarValor(value, setEstados)}
-                />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        </div>
         {!filtroServiciosValido && (
           <div className="informe-crm__validation" role="status">
             Seleccioná al menos un servicio para generar el informe.
           </div>
         )}
-
-        <div className="informe-crm__filter-footer">
-          <span>* El rango de fechas es obligatorio.</span>
-          <button
-            type="submit"
-            className="informe-crm__button informe-crm__button--primary"
-            disabled={!permitirGenerar}
-          >
-            {generando ? (
-              <>
-                <span className="informe-crm__spinner" aria-hidden="true" />
-                Consultando actividad…
-              </>
-            ) : (
-              <>
-                <Activity size={17} />
-                Generar previsualización
-              </>
-            )}
-          </button>
-        </div>
-
         {error && (
           <div className="informe-crm__error" role="alert">
             {error}
