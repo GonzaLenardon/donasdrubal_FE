@@ -26,3 +26,20 @@ export const delDescuentoCliente = async (id) => {
   const res = await instance.delete(`/stock/descuentos-cliente/${id}`);
   return res;
 };
+
+// ---------------------------------------------------------------
+// Lista de precios del cliente (vista pestaña Precios)
+// ---------------------------------------------------------------
+
+export const getListaPreciosCliente = async (clienteId, fecha = null) => {
+  const res = await instance.get('/stock/descuentos-cliente/lista', {
+    params: fecha ? { cliente_id: clienteId, fecha } : { cliente_id: clienteId },
+  });
+  return res;
+};
+
+// Aplicación masiva de % (historial por cierre) sobre los productos indicados
+export const applyDescuentoMasivo = async (payload) => {
+  const res = await instance.post('/stock/descuentos-cliente/masivo', payload);
+  return res;
+};

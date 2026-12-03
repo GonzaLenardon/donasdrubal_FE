@@ -382,3 +382,19 @@
   border-color: rgba(239, 68, 68, 0.5);
   color: #fecaca;
 }
+
+/* ---- Filtros y toolbar de la pestana Precios (fondo verde oscuro) ---- */
+.precios-filtros .form-label {
+  color: #fff;
+}
+
+.precios-filtros .precios-info {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.8rem;
+}
+
+.precios-filtros .precios-feedback {
+  color: #86efac;
+  font-weight: 600;
+  font-size: 0.8rem;
+}

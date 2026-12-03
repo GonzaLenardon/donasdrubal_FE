@@ -38,7 +38,12 @@ const Sidebar = ({ isMobileOpen, closeSidebar }) => {
 
   const basicSelectores = [
     { title: 'Clientes', path: '/clientes', icon: 'bi-person-fill' },
-     { title: 'Prospectos', path: '/prospectos', icon: 'bi-person-plus-fill', roles: ['Administrador', 'Ingeniero'] },  
+    {
+      title: 'Prospectos',
+      path: '/prospectos',
+      icon: 'bi-person-plus-fill',
+      roles: ['Administrador', 'Ingeniero'],
+    },
     {
       title: 'Notificaciones',
       path: '/notificaciones',
@@ -343,7 +348,9 @@ const Sidebar = ({ isMobileOpen, closeSidebar }) => {
                                   to={child.path}
                                   className={`sidebar-link sidebar-sublink ${
                                     location.pathname === child.path ||
-                                    location.pathname.startsWith(`${child.path}/`)
+                                    location.pathname.startsWith(
+                                      `${child.path}/`,
+                                    )
                                       ? 'is-active'
                                       : ''
                                   }`}
@@ -412,7 +419,7 @@ const Sidebar = ({ isMobileOpen, closeSidebar }) => {
               </li>
             </ul>
           </div>
-          <div className="sidebar-version">V.1.0.1</div>
+          <div className="sidebar-version">V.1.0.2</div>
         </div>
       </aside>
 

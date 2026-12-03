@@ -5,6 +5,7 @@ import Pozos from './Pozos.jsx';
 import Maquinas from './Maquinas.jsx';
 import JornadasTable from './JornadasTable.jsx';
 import ClienteDashboard from './Clientedashboard.jsx';
+import ClientePrecios from './ClientePrecios.jsx';
 import { useCliente } from '../context/UserContext';
 
 import {
@@ -19,6 +20,7 @@ import {
   FileText,
   Notebook,
   NotebookIcon,
+  Tag,
 } from 'lucide-react';
 import ModalNotas from './ModalNotas.jsx';
 import NotasCliente from './NotasClientes.jsx';
@@ -33,7 +35,7 @@ const ClienteDetalles = () => {
   const location = useLocation();
   const user = JSON.parse(localStorage.getItem('user'));
 
-  const validTabs = ['dashboard', 'pozos', 'maquinas', 'jornadas', 'notas'];
+  const validTabs = ['dashboard', 'pozos', 'maquinas', 'jornadas', 'precios', 'notas'];
 
   const getRouteTab = () => {
     const parts = location.pathname.split('/').filter(Boolean);
@@ -125,6 +127,14 @@ const ClienteDetalles = () => {
         </button>
 
         <button
+          className={`tab-button ${activeTab === 'precios' ? 'active' : ''}`}
+          onClick={() => goToTab('precios')}
+        >
+          <Tag className="tab-icon" size={18} />
+          <span>Precios</span>
+        </button>
+
+        <button
           className={`tab-button ${activeTab === 'notas' ? 'active' : ''}`}
           onClick={() => goToTab('notas')}
         >
@@ -148,6 +158,7 @@ const ClienteDetalles = () => {
             {activeTab === 'pozos' && <Pozos cliente_id={cliente_id} />}
             {activeTab === 'maquinas' && <Maquinas cliente_id={cliente_id} />}
             {activeTab === 'jornadas' && (<JornadasTable cliente_id={cliente_id} />)}
+            {activeTab === 'precios' && <ClientePrecios cliente_id={cliente_id} />}
             {activeTab === 'notas' && (<NotasCliente clienteId={cliente_id} userId={user.id} />)}
           </>
         )}
