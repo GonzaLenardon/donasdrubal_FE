@@ -436,10 +436,13 @@ const ClienteDashboard = ({ cliente }) => {
       }));
 
       const notas = await getClienteNotas(cliente.id);
+      const notasOrdenadas = [...notas].sort(
+        (a, b) => new Date(b.fecha) - new Date(a.fecha),
+      );
 
       setData(prev => ({
         ...prev,
-        notas,
+        notas: notasOrdenadas,
       }));
     } catch (err) {
       setErrors(prev => ({
