@@ -317,6 +317,7 @@ const MaquinaTipo = () => {
                   <option value="Suspendida">Suspendida</option>
                   <option value="Remolque">Remolque</option>
                   <option value="Fija">Fija</option>
+                  <option value="Dron">Dron</option>
                 </select>
                 {errors.tipo && (
                   <div className="invalid-feedback">
