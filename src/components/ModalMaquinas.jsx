@@ -341,6 +341,9 @@ export const ModalMaquinas = ({
                     <option key={4} value={'PWN pico a pico'}>
                       PWN pico a pico
                     </option>
+                    <option key={5} value={'Aspersores rotativos'}>
+                      Aspersores rotativos
+                    </option>                    
                   </select>
                   {errors.tipo_maquina && (
                     <div className="invalid-feedback">

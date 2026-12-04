@@ -32,6 +32,16 @@ const NOMBRE_SERVICIO = Object.fromEntries(
   SERVICIOS.map(({ value, label }) => [value, label]),
 );
 
+const NOMBRE_TIPO_CLIENTE = Object.fromEntries(
+  TIPOS_CLIENTE.map(({ value, label }) => [value, label]),
+);
+
+const mostrarTipoCliente = (tipo) => {
+  if (!tipo) return 'Sin tipo';
+  const codigo = String(tipo).trim().toLowerCase();
+  return NOMBRE_TIPO_CLIENTE[codigo] ?? String(tipo);
+};
+
 const leerLista = (response) =>
   Array.isArray(response?.data) ? response.data : [];
 
@@ -207,6 +217,7 @@ const InformeCrm = () => {
     const hojaDetalle = utils.json_to_sheet(
       informe.detalle.map((fila) => ({
         Cliente: fila.cliente,
+        'Tipo de cliente': mostrarTipoCliente(fila.tipoCliente),
         Ingeniero: fila.ingeniero,
         Servicio: NOMBRE_SERVICIO[fila.servicio] ?? fila.servicio,
         Fecha: fila.fecha,
@@ -215,6 +226,7 @@ const InformeCrm = () => {
       {
         header: [
           'Cliente',
+          'Tipo de cliente',
           'Ingeniero',
           'Servicio',
           'Fecha',
@@ -485,6 +497,7 @@ const InformeCrm = () => {
                   <thead>
                     <tr>
                       <th>Cliente</th>
+                      <th>Tipo de cliente</th>
                       <th>Ingeniero</th>
                       <th>Servicio</th>
                       <th>Fecha</th>
@@ -495,6 +508,7 @@ const InformeCrm = () => {
                     {informe.detalle.map((fila, index) => (
                       <tr key={`${fila.servicio}-${fila.id}-${index}`}>
                         <td>{fila.cliente}</td>
+                        <td>{mostrarTipoCliente(fila.tipoCliente)}</td>
                         <td>{fila.ingeniero}</td>
                         <td>
                           <span className="informe-crm__service">
@@ -507,7 +521,7 @@ const InformeCrm = () => {
                     ))}
                     {informe.sinResultados && (
                       <tr>
-                        <td colSpan="5" className="informe-crm__empty">
+                        <td colSpan="6" className="informe-crm__empty">
                           No se encontraron actividades para los filtros
                           seleccionados.
                         </td>
