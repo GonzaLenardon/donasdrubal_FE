@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { allIngenieros } from '../api/users.js';
 import { allTipoClientes } from '../api/tipoClientes.js';
 import { useCliente } from '../context/UserContext.jsx';
+import { allListasPrecios } from '../api/listasPrecios.js';
 import ModalEliminar from './ModalEliminar.jsx';
 import ModalInformativo from './ModalInformativo.jsx';
 import {
@@ -25,6 +26,7 @@ const Clientes = () => {
   const [clienteList, setClienteList] = useState([]);
   const [ingenieros, setIngenieros] = useState([]);
   const [tipoClientes, setTipoClientes] = useState([]);
+  const [listasPrecios, setListasPrecios] = useState([]);
   const [paises, setPaises] = useState([]);
   const [provincias, setProvincias] = useState([]);
   const [ciudades, setCiudades] = useState([]);
@@ -65,11 +67,21 @@ const Clientes = () => {
       getAllIngenieros();
       getAllTipoClientes();
       getPaises();
+      getAllListasPrecios();
     };
 
     all();
     setSelectedCliente();
   }, [setSelectedCliente]);
+
+  const getAllListasPrecios = async () => {
+    try {
+      const res = await allListasPrecios();
+      setListasPrecios(res.data || []);
+    } catch (error) {
+      console.error('Error al cargar listas de precios:', error);
+    }
+  };
 
   useEffect(() => {
     if (!modal || !ubicacionInicial || paises.length === 0) return;
@@ -1248,6 +1260,42 @@ const Clientes = () => {
                         {errors.litros_estimados}
                       </div>
                     )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Fila 5: Lista de precios (para cotización de facturación) */}
+              <div className="row g-3">
+                <div className="col-md-4">
+                  <div className="form-group">
+                    <label htmlFor="price_list_id" className="form-label">
+                      <i className="bi bi-currency-dollar me-2"></i>Lista de
+                      Precios
+                    </label>
+                    <select
+                      id="price_list_id"
+                      name="price_list_id"
+                      className="form-control"
+                      value={newCliente?.price_list_id || ''}
+                      onChange={handleCliente}
+                      disabled={isSubmitting}
+                    >
+                      <option value="">Sin lista (no se puede cotizar)</option>
+                      {listasPrecios
+                        .filter(
+                          (l) =>
+                            l.activo ||
+                            String(l.id) === String(newCliente?.price_list_id),
+                        )
+                        .map((lista) => (
+                          <option key={lista.id} value={lista.id}>
+                            {lista.nombre} ({lista.moneda})
+                          </option>
+                        ))}
+                    </select>
+                    <small className="text-muted">
+                      Necesaria para facturar/prefacturar con precios.
+                    </small>
                   </div>
                 </div>
               </div>

@@ -24,6 +24,8 @@ import Proveedores from './components/Proveedores.jsx';
 import Stock from './components/Stock.jsx';
 import Compras from './components/Compras.jsx';
 import Remitos from './components/Remitos.jsx';
+import Facturacion from './components/Facturacion.jsx';
+import ListasPrecios from './components/ListasPrecios.jsx';
 import Presentaciones from './components/Presentaciones.jsx';
 import Marcas from './components/Marcas.jsx';
 import Rubros from './components/Rubros.jsx';
@@ -108,6 +110,8 @@ function App() {
           <Route path="stock/saldo" element={<Stock />} />
           <Route path="stock/compras" element={<Compras />} />
           <Route path="stock/remitos" element={<Remitos />} />
+          <Route path="stock/facturacion" element={<Facturacion />} />
+          <Route path="stock/listas-precios" element={<ListasPrecios />} />
 
           {/* Página no encontrada (dentro del dashboard) */}
           <Route path="*" element={<NotFound />} />

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestión de listas de precios y condiciones comerciales - Don Asdrúbal</title>
+  <style>
+    :root { --ink:#1f2937; --muted:#64748b; --line:#dbe2ea; --blue:#174ea6; --pale:#eef4ff; --green:#166534; --green-bg:#effaf2; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f5f7fb; color:var(--ink); font:16px/1.6 Arial, Helvetica, sans-serif; }
+    main { max-width:1000px; margin:32px auto; padding:40px; background:white; box-shadow:0 8px 30px #0f172a12; }
+    h1,h2,h3 { line-height:1.25; }
+    h1 { color:#123b70; margin-top:0; font-size:2rem; }
+    h2 { margin-top:34px; padding-bottom:9px; border-bottom:1px solid var(--line); color:#174a83; }
+    h3 { margin-bottom:8px; color:#334155; }
+    p { margin:9px 0 14px; }
+    .lead { font-size:1.1rem; color:#475569; }
+    .callout { padding:16px 18px; background:var(--pale); border-left:4px solid var(--blue); border-radius:5px; margin:18px 0; }
+    .success { background:var(--green-bg); border-left-color:#16a34a; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin:16px 0; }
+    .card { border:1px solid var(--line); border-radius:8px; padding:16px; }
+    .card h3 { margin-top:0; }
+    table { width:100%; border-collapse:collapse; margin:14px 0 20px; font-size:.95rem; }
+    th,td { border:1px solid var(--line); padding:9px 11px; text-align:left; vertical-align:top; }
+    th { background:#f1f5f9; }
+    code { background:#f1f5f9; padding:2px 5px; border-radius:4px; }
+    ul,ol { padding-left:23px; }
+    .muted { color:var(--muted); font-size:.92rem; }
+    .flow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:16px 0; }
+    .flow span { background:#edf3fb; border:1px solid #cbd8e8; border-radius:6px; padding:9px 12px; font-weight:bold; }
+    .flow b { color:#64748b; }
+    footer { margin-top:38px; padding-top:14px; border-top:1px solid var(--line); color:var(--muted); font-size:.85rem; }
+    @media print { body { background:white; } main { margin:0; padding:20px; box-shadow:none; max-width:none; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Gestión de listas de precios y condiciones comerciales</h1>
+  <p class="lead"><strong>Proyecto:</strong> Don Asdrúbal CRM/ERM<br>
+  <strong>Objetivo:</strong> administrar precios base, promociones temporales y descuentos particulares por cliente y producto.</p>
+
+  <div class="callout">
+    <strong>Decisión de diseño</strong><br>
+    Cada cliente tendrá una lista de precios predeterminada. Sobre el precio obtenido de esa lista podrán aplicarse promociones temporales y, cuando corresponda, descuentos particulares definidos para ese cliente y producto.
+  </div>
+
+  <h2>1. Conceptos del modelo</h2>
+  <div class="grid">
+    <section class="card">
+      <h3>Lista de precios</h3>
+      <p>Define el precio base de cada producto para un segmento comercial, por ejemplo: Mayoristas, Minoristas o Distribuidores.</p>
+    </section>
+    <section class="card">
+      <h3>Promoción temporal</h3>
+      <p>Define una bonificación que alcanza a uno o varios productos durante un período determinado.</p>
+    </section>
+    <section class="card">
+      <h3>Descuento por cliente</h3>
+      <p>Define una condición particular para la combinación de un cliente y un producto. Dos clientes pueden tener descuentos diferentes sobre el mismo producto.</p>
+    </section>
+  </div>
+
+  <h2>2. Tablas y relaciones</h2>
+  <h3>2.1. Listas de precios: <code>price_lists</code></h3>
+  <p>Almacena las listas comerciales disponibles. Cada lista tiene nombre, moneda, vigencia general y estado.</p>
+  <h3>2.2. Detalle de listas: <code>price_list_items</code></h3>
+  <p>Relaciona una lista con los productos y establece el precio base de cada producto dentro de esa lista. La combinación lista-producto debe ser única si se mantiene un único precio vigente por producto en cada lista. Si se necesita historial de precios, conviene conservar registros por período y controlar que no existan vigencias superpuestas.</p>
+  <h3>2.3. Asignación al cliente</h3>
+  <p>Se agrega <code>price_list_id</code> como clave foránea en <code>customers</code>. Así, cada cliente tiene una lista predeterminada. Si cambia de lista, se actualiza la asignación; si se necesita conservar el historial de asignaciones, se podrá incorporar posteriormente una tabla histórica <code>customer_price_lists</code>.</p>
+  <h3>2.4. Promociones: <code>promotions</code> y <code>promotion_products</code></h3>
+  <p><code>promotions</code> guarda el nombre, tipo y valor del descuento, fechas de vigencia, estado y si permite acumular el descuento particular del cliente. <code>promotion_products</code> determina qué productos participan de cada promoción.</p>
+  <h3>2.5. Descuentos particulares: <code>customer_product_discounts</code></h3>
+  <p>Relaciona clientes y productos e indica el tipo y valor del descuento, su período de vigencia y estado. Para permitir historial, puede haber más de un registro para una misma pareja cliente-producto siempre que sus períodos no se superpongan. Esa regla debe validarse en la lógica del backend.</p>
+
+  <h2>3. Relaciones principales</h2>
+  <div class="flow">
+    <span>customers</span><b>→</b><span>price_lists</span><b>→</b><span>price_list_items</span><b>→</b><span>products</span>
+  </div>
+  <div class="flow">
+    <span>promotions</span><b>→</b><span>promotion_products</span><b>→</b><span>products</span>
+  </div>
+  <div class="flow">
+    <span>customers</span><b>→</b><span>customer_product_discounts</span><b>←</b><span>products</span>
+  </div>
+
+  <h2>4. Cálculo del precio aplicable</h2>
+  <ol>
+    <li>Identificar la lista de precios asignada al cliente.</li>
+    <li>Buscar en <code>price_list_items</code> el precio del producto para esa lista.</li>
+    <li>Verificar si existe una promoción activa y vigente que incluya el producto.</li>
+    <li>Verificar si existe un descuento particular vigente para ese cliente y producto.</li>
+    <li>Aplicar la política de combinación de descuentos y obtener el precio final.</li>
+  </ol>
+
+  <h3>Ejemplo con descuentos sucesivos</h3>
+  <table>
+    <thead><tr><th>Concepto</th><th>Importe</th></tr></thead>
+    <tbody>
+      <tr><td>Precio de lista</td><td>$100.000</td></tr>
+      <tr><td>Promoción del 10%</td><td>-$10.000</td></tr>
+      <tr><td>Subtotal promocional</td><td>$90.000</td></tr>
+      <tr><td>Descuento del cliente del 5% sobre el subtotal</td><td>-$4.500</td></tr>
+      <tr><th>Precio final</th><th>$85.500</th></tr>
+    </tbody>
+  </table>
+  <p class="muted">Los porcentajes no se suman: se aplican sucesivamente. En este ejemplo, el descuento del cliente se aplica sobre el precio ya promocionado.</p>
+
+  <h2>5. Política de aplicación de descuentos</h2>
+  <p>Para una primera implementación se recomienda una regla sencilla:</p>
+  <ul>
+    <li>Si no hay promoción vigente, se aplica el descuento particular del cliente, si existe.</li>
+    <li>Si hay promoción vigente y esta permite acumular descuentos, se aplica primero la promoción y luego el descuento del cliente.</li>
+    <li>Si la promoción no permite acumulación, se aplica la promoción y se omite el descuento particular para esa operación.</li>
+  </ul>
+  <p>El campo <code>allow_customer_discount</code> de la promoción permite controlar esta última condición. Si más adelante se necesita elegir siempre el mayor descuento o definir políticas por cliente, se puede ampliar el modelo.</p>
+
+  <h2>6. Ejemplo de descuentos por cliente</h2>
+  <table>
+    <thead><tr><th>Cliente</th><th>Producto</th><th>Descuento particular</th></tr></thead>
+    <tbody>
+      <tr><td>Cliente A</td><td>Producto 1</td><td>10%</td></tr>
+      <tr><td>Cliente A</td><td>Producto 2</td><td>15%</td></tr>
+      <tr><td>Cliente B</td><td>Producto 1</td><td>5%</td></tr>
+      <tr><td>Cliente B</td><td>Producto 2</td><td>Sin descuento particular</td></tr>
+      <tr><td>Cliente C</td><td>Producto 1</td><td>20%</td></tr>
+    </tbody>
+  </table>
+
+  <h2>7. Reglas de integridad y negocio</h2>
+  <ul>
+    <li>Todo cliente operativo debe tener una lista de precios asignada.</li>
+    <li>Un producto no debería repetirse dentro de la misma lista para el mismo período de vigencia.</li>
+    <li>Los descuentos porcentuales deben estar dentro del rango permitido por el negocio (por ejemplo, de 0 a 100).</li>
+    <li>Los descuentos fijos deben expresarse en la misma moneda que el precio al que se aplican.</li>
+    <li>Las fechas deben validarse: la fecha final no puede ser anterior a la inicial.</li>
+    <li>El backend debe impedir períodos superpuestos para una misma combinación de lista-producto o cliente-producto cuando se mantenga historial.</li>
+    <li>Las promociones simultáneas sobre un mismo producto requieren una regla de prioridad o exclusividad para evitar resultados ambiguos.</li>
+    <li>Al confirmar una operación comercial o un remito, guardar una copia del precio base, descuentos aplicados, promoción utilizada y precio final. Los cambios futuros no deben modificar operaciones históricas.</li>
+  </ul>
+
+  <h2>8. Alcance recomendado para la primera versión</h2>
+  <ol>
+    <li>Crear y administrar listas de precios.</li>
+    <li>Cargar los precios de productos para cada lista.</li>
+    <li>Asignar una lista predeterminada a cada cliente.</li>
+    <li>Administrar descuentos particulares por cliente y producto.</li>
+    <li>Crear promociones por producto con fechas de vigencia.</li>
+    <li>Implementar el cálculo centralizado del precio aplicable en el backend.</li>
+    <li>Registrar los importes y descuentos aplicados en cada operación confirmada.</li>
+  </ol>
+
+  <div class="callout success">
+    <strong>Resultado esperado</strong><br>
+    El vendedor selecciona un cliente y un producto; el sistema consulta la lista asignada, verifica promociones y descuentos particulares, calcula el precio aplicable y lo presenta para la operación. La lógica queda centralizada y puede reutilizarse desde CRM, ventas y ERM.
+  </div>
+
+  <footer>Documento de diseño funcional y de datos. Los nombres de tablas y campos son una propuesta lógica; deben adecuarse a los nombres físicos existentes en la base de datos de Don Asdrúbal.</footer>
+</main>
+</body>
+</html>

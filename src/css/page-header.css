@@ -734,3 +734,40 @@
   margin: 0;
   font-size: 0.85rem;
 }
+
+/* ===== Barra de selección múltiple de remitos ===== */
+.lista-seleccion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--lista-panel);
+  border: 1px solid var(--lista-border);
+  border-radius: 10px;
+}
+
+.lista-seleccion__info {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.lista-seleccion__count {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--lista-text);
+}
+
+.lista-seleccion__cliente {
+  font-size: 0.78rem;
+  color: var(--lista-muted);
+}
+
+.lista-seleccion__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

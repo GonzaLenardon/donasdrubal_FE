@@ -38,7 +38,12 @@ const Sidebar = ({ isMobileOpen, closeSidebar }) => {
 
   const basicSelectores = [
     { title: 'Clientes', path: '/clientes', icon: 'bi-person-fill' },
-     { title: 'Prospectos', path: '/prospectos', icon: 'bi-person-plus-fill', roles: ['Administrador', 'Ingeniero'] },  
+    {
+      title: 'Prospectos',
+      path: '/prospectos',
+      icon: 'bi-person-plus-fill',
+      roles: ['Administrador', 'Ingeniero'],
+    },
     {
       title: 'Notificaciones',
       path: '/notificaciones',
@@ -64,6 +69,11 @@ const Sidebar = ({ isMobileOpen, closeSidebar }) => {
         { title: 'Depósitos', path: '/stock/depositos', icon: 'bi-building' },
         { title: 'Proveedores', path: '/stock/proveedores', icon: 'bi-truck' },
         { title: 'Saldos', path: '/stock/saldo', icon: 'bi-clipboard-data' },
+        {
+          title: 'Listas de Precios',
+          path: '/stock/listas-precios',
+          icon: 'bi-currency-dollar',
+        },
       ],
     },
     {
@@ -75,6 +85,11 @@ const Sidebar = ({ isMobileOpen, closeSidebar }) => {
           title: 'Remitos',
           path: '/stock/remitos',
           icon: 'bi-file-earmark-text-fill',
+        },
+        {
+          title: 'Facturación',
+          path: '/stock/facturacion',
+          icon: 'bi-receipt',
         },
       ],
     },
@@ -333,7 +348,9 @@ const Sidebar = ({ isMobileOpen, closeSidebar }) => {
                                   to={child.path}
                                   className={`sidebar-link sidebar-sublink ${
                                     location.pathname === child.path ||
-                                    location.pathname.startsWith(`${child.path}/`)
+                                    location.pathname.startsWith(
+                                      `${child.path}/`,
+                                    )
                                       ? 'is-active'
                                       : ''
                                   }`}
@@ -402,7 +419,7 @@ const Sidebar = ({ isMobileOpen, closeSidebar }) => {
               </li>
             </ul>
           </div>
-          <div className="sidebar-version">V.1.0.1</div>
+          <div className="sidebar-version">V.1.0.2</div>
         </div>
       </aside>
 
