@@ -6,7 +6,11 @@ import {
   cotizarPorItem,
   addFactura,
 } from '../api/facturas';
-import { addPrefactura, reservarPrefactura } from '../api/prefacturas';
+import {
+  addPrefactura,
+  reservarPrefactura,
+  convertirPrefactura,
+} from '../api/prefacturas';
 
 const fechaHoy = () => {
   const d = new Date();
@@ -16,15 +20,20 @@ const fechaHoy = () => {
 };
 
 /**
- * Modal de facturación POR ÍTEM.
+ * Modal de facturación POR ÍTEM (unificado).
  *   modo='factura'     → crea factura (FACTURA con líneas / ANTICIPO sin líneas)
  *   modo='prefactura'  → crea prefactura (borrador o reserva directa) o,
  *                        con `prefacturaInicial` en BORRADOR, reserva ítems.
- * Selección por ítem de remito con preview de cotización (precios + IVA).
+ *   modo='convertir'   → convierte ítems RESERVADA de `prefacturaInicial`
+ *                        en factura (precios congelados, sin cotizar).
+ * `remitosSeleccionados` (array de remitos) limita la carga de ítems a esos
+ * remitos y los premarca con su saldo disponible.
+ * CUIT y fecha se autocompletan desde el cliente / hoy.
  */
 const ModalFactura = ({
   clientes,
   remitoInicial = null,
+  remitosSeleccionados = null,
   clienteInicial = null,
   fechaInicial = null,
   modo = 'factura',
@@ -33,21 +42,33 @@ const ModalFactura = ({
   onSave,
 }) => {
   const remitoInicialRef = useRef(remitoInicial);
+  const remitosSeleccionadosRef = useRef(remitosSeleccionados);
   const esPrefactura = modo === 'prefactura';
+  const esConvertir = modo === 'convertir';
+
+  const clienteBaseId = String(
+    prefacturaInicial?.cliente_id ||
+      remitosSeleccionados?.[0]?.destination_client_id ||
+      remitoInicial?.destination_client_id ||
+      clienteInicial ||
+      '',
+  );
 
   const [form, setForm] = useState({
-    cliente_id: String(
-      prefacturaInicial?.cliente_id ||
-        remitoInicial?.destination_client_id ||
-        clienteInicial ||
-        '',
-    ),
+    cliente_id: clienteBaseId,
     tipo: 'FACTURA',
-    fecha: fechaInicial || prefacturaInicial?.fecha || fechaHoy(),
+    // Decisión: fecha de hoy en factura/prefactura nueva y en conversión;
+    // al agregar ítems a una prefactura existente se conserva su fecha.
+    fecha:
+      fechaInicial || (esConvertir ? null : prefacturaInicial?.fecha) || fechaHoy(),
     numero: '',
-    cuit_cliente: '',
+    cuit_cliente: esConvertir
+      ? prefacturaInicial?.cliente?.cuil_cuit || ''
+      : (clientes || []).find((c) => String(c.id) === clienteBaseId)
+          ?.cuil_cuit || '',
     notas: '',
     importe: '',
+    total_externo: '',
   });
   const [items, setItems] = useState([]);
   const [cargandoItems, setCargandoItems] = useState(false);
@@ -59,11 +80,41 @@ const ModalFactura = ({
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const esFactura = !esPrefactura && form.tipo === 'FACTURA';
-  const requiereItems = esPrefactura || esFactura;
+  // Conversión: ítems RESERVADA de la prefactura (precios congelados).
+  const reservados = useMemo(
+    () => (prefacturaInicial?.items || []).filter((i) => i.estado === 'RESERVADA'),
+    [prefacturaInicial],
+  );
+  const [selConvertir, setSelConvertir] = useState(() =>
+    Object.fromEntries(
+      (prefacturaInicial?.items || [])
+        .filter((i) => i.estado === 'RESERVADA')
+        .map((i) => [i.id, true]),
+    ),
+  );
+  const marcadosReservados = reservados.filter((i) => selConvertir[i.id]);
+  const totalReservado = marcadosReservados.reduce(
+    (acc, i) => acc + (Number(i.total) || 0),
+    0,
+  );
+
+  const esFactura = !esPrefactura && !esConvertir && form.tipo === 'FACTURA';
+  const requiereItems = esPrefactura || esFactura || esConvertir;
+
+  // ---------- autocompletado de CUIT al cambiar de cliente ----------
+  const ultimoClienteRef = useRef(clienteBaseId);
+  useEffect(() => {
+    const actual = String(form.cliente_id || '');
+    if (actual === ultimoClienteRef.current) return;
+    ultimoClienteRef.current = actual;
+    if (esConvertir) return;
+    const cli = (clientes || []).find((c) => String(c.id) === actual);
+    setForm((prev) => ({ ...prev, cuit_cliente: cli?.cuil_cuit || '' }));
+  }, [form.cliente_id, clientes, esConvertir]);
 
   // ---------- carga de ítems disponibles del cliente ----------
   useEffect(() => {
+    if (esConvertir) return undefined;
     if (!requiereItems || !form.cliente_id) {
       setItems([]);
       setSeleccion({});
@@ -76,22 +127,34 @@ const ModalFactura = ({
     const cargar = async () => {
       try {
         setCargandoItems(true);
-        const resRemitos = await remitosDisponibles(form.cliente_id);
-        if (cancelado) return;
-        const listaRemitos = resRemitos.data || [];
-        const ids = listaRemitos.map((r) => r.id);
-
+        const preseleccion = remitosSeleccionadosRef.current;
         let listaItems = [];
-        if (ids.length > 0) {
-          const resItems = await disponibleItems({ remito_ids: ids });
+
+        if (preseleccion?.length) {
+          // Selección múltiple desde Remitos: solo esos remitos.
+          const resItems = await disponibleItems({
+            remito_ids: preseleccion.map((r) => r.id),
+          });
           if (cancelado) return;
           listaItems = resItems.data || [];
+        } else {
+          const resRemitos = await remitosDisponibles(form.cliente_id);
+          if (cancelado) return;
+          const ids = (resRemitos.data || []).map((r) => r.id);
+          if (ids.length > 0) {
+            const resItems = await disponibleItems({ remito_ids: ids });
+            if (cancelado) return;
+            listaItems = resItems.data || [];
+          }
         }
 
         const inicial = remitoInicialRef.current;
+        const premarcarTodo = Boolean(preseleccion?.length);
         const nuevaSeleccion = {};
         for (const item of listaItems) {
-          const premarcado = Boolean(inicial && inicial.id === item.remito_id);
+          const premarcado = premarcarTodo
+            ? Number(item.disponible) > 0
+            : Boolean(inicial && inicial.id === item.remito_id);
           nuevaSeleccion[item.id] = {
             marcado: premarcado,
             cantidad: premarcado ? Number(item.disponible) || 0 : '',
@@ -116,7 +179,7 @@ const ModalFactura = ({
     return () => {
       cancelado = true;
     };
-  }, [form.cliente_id, requiereItems]);
+  }, [form.cliente_id, requiereItems, esConvertir]);
 
   const lineasMarcadas = useMemo(
     () =>
@@ -131,6 +194,7 @@ const ModalFactura = ({
 
   // ---------- preview de cotización (debounce) ----------
   useEffect(() => {
+    if (esConvertir) return undefined; // precios congelados: sin cotizar
     if (!requiereItems || !form.cliente_id) return undefined;
 
     const lineas = lineasMarcadas
@@ -175,7 +239,7 @@ const ModalFactura = ({
       cancelado = true;
       clearTimeout(timer);
     };
-  }, [lineasMarcadas, form.cliente_id, form.fecha, requiereItems]);
+  }, [lineasMarcadas, form.cliente_id, form.fecha, requiereItems, esConvertir]);
 
   const toggleItem = (item) => {
     setSeleccion((prev) => ({
@@ -201,7 +265,9 @@ const ModalFactura = ({
 
   const validate = () => {
     const newErrors = {};
-    if (!form.cliente_id) newErrors.cliente_id = 'Seleccione un cliente';
+    if (!esConvertir && !form.cliente_id) {
+      newErrors.cliente_id = 'Seleccione un cliente';
+    }
     if (!form.fecha) newErrors.fecha = 'Ingrese la fecha';
     if (form.numero && form.numero.trim().length > 20) {
       newErrors.numero = 'Máximo 20 caracteres';
@@ -209,14 +275,24 @@ const ModalFactura = ({
     if (form.cuit_cliente && form.cuit_cliente.trim().length > 20) {
       newErrors.cuit_cliente = 'Máximo 20 caracteres';
     }
-    if (!esPrefactura && form.tipo === 'ANTICIPO') {
+    if (!esPrefactura && !esConvertir && form.tipo === 'ANTICIPO') {
       const importe = form.importe === '' ? null : Number(form.importe);
       if (importe != null && (!Number.isFinite(importe) || importe < 0)) {
         newErrors.importe = 'Importe inválido';
       }
     }
 
-    if (requiereItems) {
+    if (esConvertir) {
+      if (marcadosReservados.length === 0) {
+        newErrors.items = 'Seleccione al menos un ítem para convertir';
+      }
+      if (form.total_externo !== '') {
+        const n = Number(form.total_externo);
+        if (!Number.isFinite(n) || n < 0) {
+          newErrors.total_externo = 'Importe inválido';
+        }
+      }
+    } else if (requiereItems) {
       if (lineasMarcadas.length === 0) {
         newErrors.lineas = 'Seleccione al menos un ítem para facturar';
       }
@@ -247,7 +323,17 @@ const ModalFactura = ({
       setIsSubmitting(true);
       const clienteId = Number(form.cliente_id);
 
-      if (esPrefactura) {
+      if (esConvertir) {
+        await convertirPrefactura(prefacturaInicial.id, {
+          items: marcadosReservados.map((i) => i.id),
+          fecha: form.fecha,
+          numero: form.numero.trim() || null,
+          cuit_cliente: form.cuit_cliente.trim() || null,
+          total_externo:
+            form.total_externo === '' ? null : Number(form.total_externo),
+          notas: form.notas.trim() || null,
+        });
+      } else if (esPrefactura) {
         const lineas = armarLineas();
         if (prefacturaInicial) {
           await reservarPrefactura(prefacturaInicial.id, { lineas });
@@ -320,11 +406,33 @@ const ModalFactura = ({
     }
   };
 
-  const titulo = esPrefactura
-    ? prefacturaInicial
-      ? 'Agregar ítems a la prefactura'
-      : 'Nueva Prefactura'
-    : 'Nueva Factura';
+  const titulo = esConvertir
+    ? `Convertir prefactura #${prefacturaInicial?.id} a factura`
+    : esPrefactura
+      ? prefacturaInicial
+        ? 'Agregar ítems a la prefactura'
+        : 'Nueva Prefactura'
+      : 'Nueva Factura';
+
+  if (esConvertir && reservados.length === 0) {
+    return (
+      <Modal show onHide={onClose} centered>
+        <Modal.Header closeButton>
+          <Modal.Title>Convertir prefactura</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p className="mb-0 text-muted">
+            Esta prefactura no tiene ítems reservados para convertir.
+          </p>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={onClose}>
+            Cerrar
+          </Button>
+        </Modal.Footer>
+      </Modal>
+    );
+  }
 
   return (
     <Modal show onHide={onClose} centered size="xl">
@@ -338,7 +446,10 @@ const ModalFactura = ({
               <Form.Label>Cliente *</Form.Label>
               <Form.Select
                 value={form.cliente_id}
-                disabled={Boolean(prefacturaInicial)}
+                disabled={
+                  Boolean(prefacturaInicial) ||
+                  Boolean(remitosSeleccionados?.length)
+                }
                 onChange={(e) =>
                   setForm({ ...form, cliente_id: e.target.value })
                 }
@@ -356,7 +467,7 @@ const ModalFactura = ({
               </Form.Control.Feedback>
             </Col>
 
-            {!esPrefactura && (
+            {!esPrefactura && !esConvertir && (
               <Col md={2}>
                 <Form.Label>Tipo *</Form.Label>
                 <Form.Select
@@ -374,7 +485,7 @@ const ModalFactura = ({
               <Form.Control
                 type="date"
                 value={form.fecha}
-                disabled={Boolean(prefacturaInicial)}
+                disabled={Boolean(prefacturaInicial) && !esConvertir}
                 onChange={(e) => setForm({ ...form, fecha: e.target.value })}
                 isInvalid={!!errors.fecha}
               />
@@ -440,7 +551,27 @@ const ModalFactura = ({
               </Col>
             )}
 
-            {!esPrefactura && form.tipo === 'FACTURA' && (
+            {esConvertir && (
+              <Col md={2}>
+                <Form.Label>Total externo</Form.Label>
+                <Form.Control
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Opcional"
+                  value={form.total_externo}
+                  onChange={(e) =>
+                    setForm({ ...form, total_externo: e.target.value })
+                  }
+                  isInvalid={!!errors.total_externo}
+                />
+                <Form.Control.Feedback type="invalid">
+                  {errors.total_externo}
+                </Form.Control.Feedback>
+              </Col>
+            )}
+
+            {(!esPrefactura && form.tipo === 'FACTURA') || esConvertir ? (
               <Col md={2}>
                 <Form.Label>Notas</Form.Label>
                 <Form.Control
@@ -450,38 +581,117 @@ const ModalFactura = ({
                   onChange={(e) => setForm({ ...form, notas: e.target.value })}
                 />
               </Col>
-            )}
+            ) : null}
           </Row>
 
           {requiereItems && (
             <>
               <h6 className="mb-3">
-                {esPrefactura && prefacturaInicial
-                  ? 'Ítems a reservar'
-                  : 'Ítems de remito a facturar'}
+                {esConvertir
+                  ? 'Ítems reservados'
+                  : esPrefactura && prefacturaInicial
+                    ? 'Ítems a reservar'
+                    : 'Ítems de remito a facturar'}
               </h6>
 
-              {!form.cliente_id && (
+              {esConvertir && (
+                <div className="table-responsive mb-3">
+                  <table className="table table-sm align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th style={{ width: '36px' }}></th>
+                        <th>Remito</th>
+                        <th>Producto</th>
+                        <th>Presentación</th>
+                        <th className="text-end">Cantidad</th>
+                        <th className="text-end">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {reservados.map((item) => (
+                        <tr
+                          key={item.id}
+                          className={selConvertir[item.id] ? 'table-light' : ''}
+                        >
+                          <td>
+                            <Form.Check
+                              type="checkbox"
+                              checked={Boolean(selConvertir[item.id])}
+                              onChange={() =>
+                                setSelConvertir((prev) => ({
+                                  ...prev,
+                                  [item.id]: !prev[item.id],
+                                }))
+                              }
+                            />
+                          </td>
+                          <td>
+                            <strong>
+                              {item.itemRemito?.remito?.remito_number ||
+                                `#${item.itemRemito?.remito_id}`}
+                            </strong>
+                          </td>
+                          <td>{item.itemRemito?.variante?.producto?.nombre || '—'}</td>
+                          <td>
+                            {item.itemRemito?.variante?.presentacion?.nombre || '—'}
+                          </td>
+                          <td className="text-end">
+                            {Number(item.cantidad_base || 0).toFixed(2)}
+                          </td>
+                          <td className="text-end">
+                            {Number(item.total || 0).toFixed(2)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr>
+                        <td colSpan={4} className="text-end">
+                          Seleccionado ({marcadosReservados.length}/
+                          {reservados.length})
+                        </td>
+                        <td className="text-end">
+                          {marcadosReservados
+                            .reduce(
+                              (a, i) => a + (Number(i.cantidad_base) || 0),
+                              0,
+                            )
+                            .toFixed(2)}
+                        </td>
+                        <td className="text-end">
+                          <strong>{totalReservado.toFixed(2)}</strong>
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              )}
+
+              {errors.items && (
+                <div className="text-danger small mb-2">{errors.items}</div>
+              )}
+
+              {!esConvertir && !form.cliente_id && (
                 <p className="text-muted text-center py-3">
                   Seleccione un cliente para ver sus ítems disponibles
                 </p>
               )}
 
-              {form.cliente_id && cargandoItems && (
+              {!esConvertir && form.cliente_id && cargandoItems && (
                 <p className="text-muted text-center py-3">
                   <Spinner animation="border" size="sm" className="me-2" />
                   Cargando ítems disponibles...
                 </p>
               )}
 
-              {form.cliente_id && !cargandoItems && items.length === 0 && (
+              {!esConvertir && form.cliente_id && !cargandoItems && items.length === 0 && (
                 <p className="text-muted text-center py-3">
                   No hay ítems con saldo pendiente de este cliente. Podés
                   revisar los remitos pendientes en el panel de Facturación.
                 </p>
               )}
 
-              {!cargandoItems && items.length > 0 && (
+              {!esConvertir && !cargandoItems && items.length > 0 && (
                 <div className="table-responsive">
                   <table className="table table-sm table-hover align-middle">
                     <thead>
@@ -726,12 +936,18 @@ const ModalFactura = ({
             disabled={isSubmitting || cotizando}
           >
             {isSubmitting
-              ? 'Guardando...'
-              : esPrefactura
-                ? prefacturaInicial
-                  ? 'Reservar ítems'
-                  : 'Crear y reservar'
-                : 'Crear Factura'}
+              ? esConvertir
+                ? 'Convirtiendo...'
+                : 'Guardando...'
+              : esConvertir
+                ? `Convertir ${marcadosReservados.length} ítem${
+                    marcadosReservados.length !== 1 ? 's' : ''
+                  }`
+                : esPrefactura
+                  ? prefacturaInicial
+                    ? 'Reservar ítems'
+                    : 'Crear y reservar'
+                  : 'Crear Factura'}
           </Button>
         </Modal.Footer>
       </Form>

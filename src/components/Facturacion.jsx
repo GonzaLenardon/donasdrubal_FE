@@ -7,7 +7,6 @@ import { allCliente } from '../api/clientes';
 import Spinner from './Spinner';
 import ModalFactura from './ModalFactura';
 import ModalDatosFactura from './ModalDatosFactura';
-import ModalConvertirPrefactura from './ModalConvertirPrefactura';
 import { useIsMobile } from '../hooks/useIsMobile';
 import '../css/page-header.css';
 
@@ -1414,8 +1413,10 @@ const Facturacion = () => {
       )}
 
       {modalConvertir && (
-        <ModalConvertirPrefactura
-          prefactura={modalConvertir}
+        <ModalFactura
+          modo="convertir"
+          clientes={clientes}
+          prefacturaInicial={modalConvertir}
           onClose={() => setModalConvertir(null)}
           onSave={async () => {
             setModalConvertir(null);

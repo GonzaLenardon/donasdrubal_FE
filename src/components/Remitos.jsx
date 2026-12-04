@@ -25,6 +25,7 @@ import {
 } from '../api/remitos';
 import { allWarehouses } from '../api/depositos';
 import { allCliente } from '../api/clientes';
+import { getPrefactura } from '../api/prefacturas';
 import { allIngenieros } from '../api/users';
 import Spinner from './Spinner';
 import ModalRemitoCatalogo from './ModalRemitoCatalogo';
@@ -101,6 +102,10 @@ const Remitos = () => {
   const [filtroIngeniero, setFiltroIngeniero] = useState('');
   const [filtroFacturacion, setFiltroFacturacion] = useState('');
   const [facturaModalRemito, setFacturaModalRemito] = useState(null);
+  const [prefacturaConvertir, setPrefacturaConvertir] = useState(null);
+  const [cargandoConvertir, setCargandoConvertir] = useState(null);
+  const [seleccionRemitos, setSeleccionRemitos] = useState([]);
+  const [accionSeleccion, setAccionSeleccion] = useState(null);
   const [ingenieros, setIngenieros] = useState([]);
   const [selectedRemitoId, setSelectedRemitoId] = useState(null);
   const [remitoDetalle, setRemitoDetalle] = useState(null);
@@ -201,6 +206,22 @@ const Remitos = () => {
       }
     } catch (error) {
       console.error('Error al confirmar:', error);
+    }
+  };
+
+  const abrirConvertirPrefactura = async (prefacturaId) => {
+    if (cargandoConvertir !== null) return;
+    setCargandoConvertir(prefacturaId);
+    try {
+      const res = await getPrefactura(prefacturaId);
+      setPrefacturaConvertir(res.data);
+    } catch (error) {
+      console.error('Error al cargar la prefactura:', error);
+      window.alert(
+        error.response?.data?.message || 'No se pudo cargar la prefactura.',
+      );
+    } finally {
+      setCargandoConvertir(null);
     }
   };
 
@@ -362,6 +383,16 @@ const Remitos = () => {
     }
   }, [remitosFiltrados, selectedRemitoId]);
 
+  // La selección múltiple se acota a las filas visibles.
+  useEffect(() => {
+    setSeleccionRemitos((prev) => {
+      if (prev.length === 0) return prev;
+      const visibles = new Set(remitosFiltrados.map((r) => r.id));
+      const nueva = prev.filter((id) => visibles.has(id));
+      return nueva.length === prev.length ? prev : nueva;
+    });
+  }, [remitosFiltrados]);
+
   const remitoSeleccionado = remitos.find((r) => r.id === selectedRemitoId);
 
   const totalItems = (remitoDetalle?.items || []).reduce(
@@ -405,6 +436,57 @@ const Remitos = () => {
     !remito.destination_warehouse_id &&
     remito.status === 'COMPLETADO' &&
     Number(remito.saldo_facturacion ?? 0) > 0;
+
+  // ---------- selección múltiple para facturación / prefactura ----------
+  const remitosSeleccionados = remitos.filter((r) =>
+    seleccionRemitos.includes(r.id),
+  );
+  const clienteSeleccion =
+    remitosSeleccionados[0]?.destination_client_id ?? null;
+  const elegiblesVisibles = remitosFiltrados.filter(puedeFacturarRemito);
+  const clienteActivo =
+    clienteSeleccion ?? elegiblesVisibles[0]?.destination_client_id ?? null;
+  const elegiblesActivos = elegiblesVisibles.filter(
+    (r) => clienteActivo == null || r.destination_client_id === clienteActivo,
+  );
+  const todosActivosMarcados =
+    elegiblesActivos.length > 0 &&
+    elegiblesActivos.every((r) => seleccionRemitos.includes(r.id));
+
+  // Mezcla bloqueada: con una selección activa solo se pueden elegir remitos
+  // del mismo cliente.
+  const puedeSeleccionarRemito = (remito) =>
+    puedeFacturarRemito(remito) &&
+    (clienteSeleccion == null ||
+      remito.destination_client_id === clienteSeleccion);
+
+  const toggleSeleccionRemito = (remito) => {
+    setSeleccionRemitos((prev) =>
+      prev.includes(remito.id)
+        ? prev.filter((id) => id !== remito.id)
+        : [...prev, remito.id],
+    );
+  };
+
+  const toggleTodosSeleccion = () => {
+    setSeleccionRemitos((prev) => {
+      const ids = elegiblesActivos.map((r) => r.id);
+      const marcados = ids.filter((id) => prev.includes(id));
+      if (ids.length > 0 && marcados.length === ids.length) {
+        return prev.filter((id) => !ids.includes(id));
+      }
+      const resto = prev.filter(
+        (id) => !elegiblesVisibles.some((r) => r.id === id),
+      );
+      return [...resto, ...ids];
+    });
+  };
+
+  const abrirAccionSeleccion = (modo) => {
+    const elegidos = remitos.filter((r) => seleccionRemitos.includes(r.id));
+    if (elegidos.length === 0) return;
+    setAccionSeleccion({ modo, remitos: elegidos });
+  };
 
   const renderAccionesFila = (remito, vertical = false) => {
     const esInterno = Boolean(remito.destination_warehouse_id);
@@ -681,6 +763,22 @@ const Remitos = () => {
       )}
 
       <div className="lista-box__acciones">
+        {isAdmin &&
+          !remitoSeleccionado.destination_warehouse_id &&
+          (remitoSeleccionado.prefacturas_reserva ?? []).map((reserva) => (
+            <button
+              key={`convertir-${reserva.prefactura_id}`}
+              className="lista-btn lista-btn--primary"
+              disabled={cargandoConvertir !== null}
+              title="Convertir la prefactura reservada a factura"
+              onClick={() => abrirConvertirPrefactura(reserva.prefactura_id)}
+            >
+              <Receipt size={14} />
+              {cargandoConvertir === reserva.prefactura_id
+                ? 'Cargando…'
+                : `Convertir prefactura #${reserva.prefactura_id}`}
+            </button>
+          ))}
         {puedeFacturarRemito(remitoSeleccionado) && (
           <button
             className="lista-btn lista-btn--primary"
@@ -1080,6 +1178,44 @@ const Remitos = () => {
           </button>
         </div>
 
+        {seleccionRemitos.length > 0 && (
+          <div className="lista-seleccion">
+            <div className="lista-seleccion__info">
+              <span className="lista-seleccion__count">
+                {seleccionRemitos.length} remito
+                {seleccionRemitos.length !== 1 ? 's' : ''} seleccionado
+                {seleccionRemitos.length !== 1 ? 's' : ''}
+              </span>
+              <span className="lista-seleccion__cliente">
+                Cliente: {getNombreCliente(clienteSeleccion)}
+              </span>
+            </div>
+            <div className="lista-seleccion__acciones">
+              <button
+                className="lista-btn lista-btn--primary"
+                onClick={() => abrirAccionSeleccion('factura')}
+              >
+                <Receipt size={14} />
+                Facturar ({seleccionRemitos.length})
+              </button>
+              <button
+                className="lista-btn lista-btn--success"
+                onClick={() => abrirAccionSeleccion('prefactura')}
+              >
+                <ClipboardList size={14} />
+                Crear prefactura ({seleccionRemitos.length})
+              </button>
+              <button
+                className="lista-btn lista-btn--danger"
+                onClick={() => setSeleccionRemitos([])}
+              >
+                <X size={14} />
+                Limpiar
+              </button>
+            </div>
+          </div>
+        )}
+
         {isMobile ? (
           <div className="lista-scroll">
             <div className="d-flex flex-column gap-2">
@@ -1104,6 +1240,16 @@ const Remitos = () => {
                     <div className="d-flex justify-content-between align-items-start">
                       <div className="flex-grow-1">
                         <div className="d-flex align-items-center gap-2 mb-1">
+                          {isAdmin && (
+                            <input
+                              type="checkbox"
+                              checked={seleccionRemitos.includes(remito.id)}
+                              disabled={!puedeSeleccionarRemito(remito)}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={() => toggleSeleccionRemito(remito)}
+                              aria-label={`Seleccionar remito ${remito.remito_number}`}
+                            />
+                          )}
                           <h6 className="lista-card__numero">
                             {remito.remito_number}
                           </h6>
@@ -1156,6 +1302,19 @@ const Remitos = () => {
               <table className="lista-table">
                 <thead>
                   <tr>
+                    {isAdmin && (
+                      <th style={{ width: '36px' }}>
+                        {elegiblesActivos.length > 0 && (
+                          <input
+                            type="checkbox"
+                            checked={todosActivosMarcados}
+                            onChange={toggleTodosSeleccion}
+                            title="Seleccionar los remitos elegibles visibles del cliente"
+                            aria-label="Seleccionar todos"
+                          />
+                        )}
+                      </th>
+                    )}
                     <th>Número</th>
                     <th>Tipo</th>
                     <th>Depósito Origen</th>
@@ -1169,7 +1328,7 @@ const Remitos = () => {
                 <tbody>
                   {remitosFiltrados.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="lista-vacio">
+                      <td colSpan={isAdmin ? 9 : 8} className="lista-vacio">
                         {hayFiltros
                           ? 'Sin resultados para los filtros aplicados'
                           : 'Sin remitos registrados'}
@@ -1189,6 +1348,17 @@ const Remitos = () => {
                         }}
                         onClick={() => handleSelectRemito(remito)}
                       >
+                        {isAdmin && (
+                          <td onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              checked={seleccionRemitos.includes(remito.id)}
+                              disabled={!puedeSeleccionarRemito(remito)}
+                              onChange={() => toggleSeleccionRemito(remito)}
+                              aria-label={`Seleccionar remito ${remito.remito_number}`}
+                            />
+                          </td>
+                        )}
                         <td className="lista-table__numero">
                           {remito.remito_number}
                         </td>
@@ -1353,6 +1523,42 @@ const Remitos = () => {
           onClose={() => setFacturaModalRemito(null)}
           onSave={async () => {
             setFacturaModalRemito(null);
+            await cargarDatos();
+            if (selectedRemitoId) {
+              cargarDetalleRemito(selectedRemitoId);
+            }
+          }}
+        />
+      )}
+
+      {accionSeleccion && (
+        <ModalFactura
+          clientes={clientes}
+          modo={accionSeleccion.modo}
+          remitosSeleccionados={accionSeleccion.remitos}
+          clienteInicial={
+            accionSeleccion.remitos[0]?.destination_client_id ?? null
+          }
+          onClose={() => setAccionSeleccion(null)}
+          onSave={async () => {
+            setAccionSeleccion(null);
+            setSeleccionRemitos([]);
+            await cargarDatos();
+            if (selectedRemitoId) {
+              cargarDetalleRemito(selectedRemitoId);
+            }
+          }}
+        />
+      )}
+
+      {prefacturaConvertir && (
+        <ModalFactura
+          modo="convertir"
+          clientes={clientes}
+          prefacturaInicial={prefacturaConvertir}
+          onClose={() => setPrefacturaConvertir(null)}
+          onSave={async () => {
+            setPrefacturaConvertir(null);
             await cargarDatos();
             if (selectedRemitoId) {
               cargarDetalleRemito(selectedRemitoId);
