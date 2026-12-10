@@ -11,6 +11,7 @@ import {
   reservarPrefactura,
   convertirPrefactura,
 } from '../api/prefacturas';
+import { obtenerTipoCambioUsd } from '../utils/tipoCambioUsd';
 
 const fechaHoy = () => {
   const d = new Date();
@@ -18,6 +19,12 @@ const fechaHoy = () => {
   const dia = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${mes}-${dia}`;
 };
+
+const formatoPesos = new Intl.NumberFormat('es-AR', {
+  style: 'currency',
+  currency: 'ARS',
+  maximumFractionDigits: 2,
+});
 
 /**
  * Modal de facturación POR ÍTEM (unificado).
@@ -77,6 +84,14 @@ const ModalFactura = ({
   const [cotizacion, setCotizacion] = useState(null);
   const [cotizando, setCotizando] = useState(false);
   const [cotizacionError, setCotizacionError] = useState(null);
+  const [tipoCambio, setTipoCambio] = useState(
+    prefacturaInicial?.tipo_cambio != null
+      ? String(Number(prefacturaInicial.tipo_cambio).toFixed(2))
+      : '',
+  );
+  const [cargandoTipoCambio, setCargandoTipoCambio] = useState(false);
+  const [fuenteTipoCambio, setFuenteTipoCambio] = useState('');
+  const [errorTipoCambio, setErrorTipoCambio] = useState('');
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -97,6 +112,64 @@ const ModalFactura = ({
     (acc, i) => acc + (Number(i.total) || 0),
     0,
   );
+  const monedaDocumento = esConvertir
+    ? reservados[0]?.listaPrecio?.moneda || null
+    : cotizacion?.moneda || null;
+  const totalDocumento = esConvertir ? totalReservado : cotizacion?.total;
+  const tipoCambioNumero = Number(Number(tipoCambio).toFixed(2));
+  // Tasa guardada en la prefactura al momento de reservarla (solo conversión).
+  const prefacturaId = prefacturaInicial?.id ?? null;
+  const tipoCambioAcordado = esConvertir
+    ? Number(prefacturaInicial?.tipo_cambio) || 0
+    : 0;
+  // Totales neto/IVA de los ítems reservados marcados.
+  const netoReservado = marcadosReservados.reduce(
+    (acc, i) => acc + (Number(i.neto) || 0),
+    0,
+  );
+  const ivaReservado = marcadosReservados.reduce(
+    (acc, i) => acc + (Number(i.iva) || 0),
+    0,
+  );
+
+  useEffect(() => {
+    if (monedaDocumento !== 'USD') return undefined;
+
+    // Conversión: se respeta la tasa acordada en la prefactura (editable);
+    // no se reemplaza por la cotización del día.
+    if (tipoCambioAcordado > 0) {
+      setTipoCambio(String(tipoCambioAcordado.toFixed(2)));
+      setFuenteTipoCambio(`Tasa acordada en la prefactura #${prefacturaId}`);
+      setCargandoTipoCambio(false);
+      setErrorTipoCambio('');
+      return undefined;
+    }
+
+    let cancelado = false;
+    const cargarTipoCambio = async () => {
+      setCargandoTipoCambio(true);
+      setErrorTipoCambio('');
+      setFuenteTipoCambio('');
+      try {
+        const cotizacionUsd = await obtenerTipoCambioUsd();
+        if (cancelado) return;
+        setTipoCambio(String(Number(cotizacionUsd.valor.toFixed(2))));
+        setFuenteTipoCambio(cotizacionUsd.fuente);
+      } catch (error) {
+        if (cancelado) return;
+        setErrorTipoCambio(
+          error.message || 'No se pudo consultar el tipo de cambio.',
+        );
+      } finally {
+        if (!cancelado) setCargandoTipoCambio(false);
+      }
+    };
+
+    cargarTipoCambio();
+    return () => {
+      cancelado = true;
+    };
+  }, [monedaDocumento, tipoCambioAcordado, prefacturaId]);
 
   const esFactura = !esPrefactura && !esConvertir && form.tipo === 'FACTURA';
   const requiereItems = esPrefactura || esFactura || esConvertir;
@@ -275,6 +348,11 @@ const ModalFactura = ({
     if (form.cuit_cliente && form.cuit_cliente.trim().length > 20) {
       newErrors.cuit_cliente = 'Máximo 20 caracteres';
     }
+    if (monedaDocumento === 'USD') {
+      if (!Number.isFinite(tipoCambioNumero) || tipoCambioNumero <= 0) {
+        newErrors.tipo_cambio = 'Ingrese un tipo de cambio mayor a cero';
+      }
+    }
     if (!esPrefactura && !esConvertir && form.tipo === 'ANTICIPO') {
       const importe = form.importe === '' ? null : Number(form.importe);
       if (importe != null && (!Number.isFinite(importe) || importe < 0)) {
@@ -331,17 +409,25 @@ const ModalFactura = ({
           cuit_cliente: form.cuit_cliente.trim() || null,
           total_externo:
             form.total_externo === '' ? null : Number(form.total_externo),
+          tipo_cambio:
+            monedaDocumento === 'USD' ? tipoCambioNumero : null,
           notas: form.notas.trim() || null,
         });
       } else if (esPrefactura) {
         const lineas = armarLineas();
         if (prefacturaInicial) {
-          await reservarPrefactura(prefacturaInicial.id, { lineas });
+          await reservarPrefactura(prefacturaInicial.id, {
+            lineas,
+            tipo_cambio:
+              monedaDocumento === 'USD' ? tipoCambioNumero : null,
+          });
         } else {
           await addPrefactura({
             cliente_id: clienteId,
             fecha: form.fecha,
             lineas,
+            tipo_cambio:
+              monedaDocumento === 'USD' ? tipoCambioNumero : null,
           });
         }
       } else if (form.tipo === 'ANTICIPO') {
@@ -368,6 +454,8 @@ const ModalFactura = ({
             : {}),
           notas: form.notas.trim() || null,
           lineas: armarLineas(),
+          tipo_cambio:
+            monedaDocumento === 'USD' ? tipoCambioNumero : null,
         });
       }
       onSave();
@@ -584,6 +672,63 @@ const ModalFactura = ({
             ) : null}
           </Row>
 
+          {monedaDocumento === 'USD' && (
+            <Alert variant={errorTipoCambio ? 'warning' : 'info'} className="py-2">
+              <Row className="align-items-center g-3">
+                <Col md={4}>
+                  <Form.Label className="mb-1">
+                    {esConvertir && tipoCambioAcordado > 0
+                      ? 'Tipo de cambio acordado (ARS por USD) *'
+                      : 'Tipo de cambio (ARS por USD) *'}
+                  </Form.Label>
+                  <Form.Control
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={tipoCambio}
+                    disabled={cargandoTipoCambio}
+                    onChange={(e) => setTipoCambio(e.target.value)}
+                    isInvalid={!!errors.tipo_cambio}
+                  />
+                  <Form.Control.Feedback type="invalid">
+                    {errors.tipo_cambio}
+                  </Form.Control.Feedback>
+                  <Form.Text>
+                    {cargandoTipoCambio
+                      ? 'Consultando DolarAPI y Bluelytics…'
+                      : fuenteTipoCambio
+                        ? esConvertir && tipoCambioAcordado <= 0
+                          ? `${fuenteTipoCambio} · sin tasa guardada en la prefactura; se usa la cotización actual (editable).`
+                          : `${fuenteTipoCambio}. Editable.`
+                        : 'Puede ingresar la cotización manualmente.'}
+                  </Form.Text>
+                  {errorTipoCambio && (
+                    <div className="small text-danger mt-1">
+                      {errorTipoCambio}
+                    </div>
+                  )}
+                </Col>
+                <Col>
+                  <div className="small text-muted">Equivalencia estimada</div>
+                  {tipoCambioNumero > 0 && Number.isFinite(tipoCambioNumero) &&
+                  Number(totalDocumento) >= 0 ? (
+                    <strong>
+                      USD {Number(totalDocumento).toFixed(2)} ×{' '}
+                      {tipoCambioNumero.toFixed(2)} ={' '}
+                      {formatoPesos.format(
+                        Number(totalDocumento) * tipoCambioNumero,
+                      )}
+                    </strong>
+                  ) : (
+                    <span className="text-muted">
+                      Complete el tipo de cambio para ver la conversión.
+                    </span>
+                  )}
+                </Col>
+              </Row>
+            </Alert>
+          )}
+
           {requiereItems && (
             <>
               <h6 className="mb-3">
@@ -604,7 +749,9 @@ const ModalFactura = ({
                         <th>Producto</th>
                         <th>Presentación</th>
                         <th className="text-end">Cantidad</th>
-                        <th className="text-end">Total</th>
+                        <th className="text-end">
+                          Total{monedaDocumento ? ` (${monedaDocumento})` : ''}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -662,6 +809,33 @@ const ModalFactura = ({
                           <strong>{totalReservado.toFixed(2)}</strong>
                         </td>
                       </tr>
+                      {marcadosReservados.length > 0 && (
+                        <tr>
+                          <td colSpan={4} className="text-end">
+                            Totales
+                          </td>
+                          <td colSpan={2} className="text-end small">
+                            Neto {netoReservado.toFixed(2)} · IVA{' '}
+                            {ivaReservado.toFixed(2)}
+                            {monedaDocumento ? ` (${monedaDocumento})` : ''}
+                          </td>
+                        </tr>
+                      )}
+                      {monedaDocumento === 'USD' && tipoCambioNumero > 0 && (
+                        <tr>
+                          <td colSpan={6} className="text-end small">
+                            <strong>
+                              1 USD = {formatoPesos.format(tipoCambioNumero)}
+                            </strong>{' '}
+                            · Total en pesos{' '}
+                            <strong>
+                              {formatoPesos.format(
+                                totalReservado * tipoCambioNumero,
+                              )}
+                            </strong>
+                          </td>
+                        </tr>
+                      )}
                     </tfoot>
                   </table>
                 </div>
@@ -839,14 +1013,14 @@ const ModalFactura = ({
                                 {conDescuento ? (
                                   <>
                                     <s className="text-muted me-1">
-                                      {Number(linea.precio_lista).toFixed(4)}
+                                      {Number(linea.precio_lista).toFixed(2)}
                                     </s>
                                     <strong>
-                                      {Number(linea.precio_neto).toFixed(4)}
+                                      {Number(linea.precio_neto).toFixed(2)}
                                     </strong>
                                   </>
                                 ) : (
-                                  Number(linea.precio_neto).toFixed(4)
+                                  Number(linea.precio_neto).toFixed(2)
                                 )}
                               </td>
                               <td className="text-end">
@@ -901,6 +1075,21 @@ const ModalFactura = ({
                             </strong>
                           </td>
                         </tr>
+                        {cotizacion.moneda === 'USD' && tipoCambioNumero > 0 && (
+                          <tr>
+                            <td colSpan={9} className="text-end small">
+                              <strong>
+                                1 USD = {formatoPesos.format(tipoCambioNumero)}
+                              </strong>{' '}
+                              · Total en pesos{' '}
+                              <strong>
+                                {formatoPesos.format(
+                                  Number(cotizacion.total) * tipoCambioNumero,
+                                )}
+                              </strong>
+                            </td>
+                          </tr>
+                        )}
                       </tfoot>
                     </table>
                   </div>
@@ -933,7 +1122,7 @@ const ModalFactura = ({
           <Button
             type="submit"
             variant="primary"
-            disabled={isSubmitting || cotizando}
+            disabled={isSubmitting || cotizando || cargandoTipoCambio}
           >
             {isSubmitting
               ? esConvertir

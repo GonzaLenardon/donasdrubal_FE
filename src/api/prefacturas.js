@@ -11,7 +11,7 @@ export const getPrefactura = async (id) => {
 };
 
 /**
- * Body: { cliente_id, fecha, lineas?: [{remito_item_id, cantidad_base}], reservar?: boolean }
+ * Body: { cliente_id, fecha, lineas?: [{remito_item_id, cantidad_base}], tipo_cambio?, reservar?: boolean }
  * - con lineas (sin reservar:false) → reserva directa (RESERVADA)
  * - sin lineas → BORRADOR (sin ítems)
  */
@@ -20,7 +20,7 @@ export const addPrefactura = async (data) => {
   return res;
 };
 
-/** Body: { lineas: [{remito_item_id, cantidad_base}] } — BORRADOR → RESERVADA. */
+/** Body: { lineas: [{remito_item_id, cantidad_base}], tipo_cambio? } — BORRADOR → RESERVADA. */
 export const reservarPrefactura = async (id, data) => {
   const res = await instance.post(`/stock/prefacturas/${id}/reservar`, data);
   return res;
@@ -35,7 +35,7 @@ export const liberarPrefactura = async (id) => {
 /**
  * Convierte ítems RESERVADA en factura (total o parcial).
  * Body: { items?: [prefactura_item_id], fecha?, numero?, cuit_cliente?,
- *         total_externo?, notas? }
+ *         total_externo?, tipo_cambio?, notas? }
  * Devuelve { factura, prefactura }.
  */
 export const convertirPrefactura = async (id, data) => {
