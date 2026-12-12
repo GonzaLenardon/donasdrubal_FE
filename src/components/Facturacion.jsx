@@ -243,6 +243,16 @@ const Facturacion = () => {
     return moneda ? `${n.toFixed(2)} ${moneda}` : n.toFixed(2);
   };
 
+  const formatPesos = (valor) =>
+    new Intl.NumberFormat('es-AR', {
+      style: 'currency',
+      currency: 'ARS',
+      maximumFractionDigits: 2,
+    }).format(Number(valor) || 0);
+
+  const monedaDePrefactura = (prefactura) =>
+    prefactura?.items?.[0]?.listaPrecio?.moneda || null;
+
   const totalDeItems = (items) =>
     (items || []).reduce((acc, item) => acc + (Number(item.total) || 0), 0);
 
@@ -375,6 +385,23 @@ const Facturacion = () => {
             </dd>
             <dt>Total externo</dt>
             <dd>{formatMoney(factura.total_externo)}</dd>
+            {moneda === 'USD' && Number(factura.tipo_cambio) > 0 && (
+              <>
+                <dt>Tipo de cambio</dt>
+                <dd>1 USD = {formatPesos(factura.tipo_cambio)}</dd>
+                {factura.total_calculado != null && (
+                  <>
+                    <dt>Total calculado en pesos</dt>
+                    <dd>
+                      {formatPesos(
+                        Number(factura.total_calculado) *
+                          Number(factura.tipo_cambio),
+                      )}
+                    </dd>
+                  </>
+                )}
+              </>
+            )}
             {factura.tipo !== 'ANTICIPO' && lineas.length > 0 && (
               <>
                 <dt>Detalle</dt>
@@ -434,14 +461,14 @@ const Facturacion = () => {
                             Number(item.precio_neto_unitario) ? (
                             <>
                               <s className="text-muted me-1">
-                                {Number(item.precio_lista_unitario).toFixed(4)}
+                                {Number(item.precio_lista_unitario).toFixed(2)}
                               </s>
                               <strong>
-                                {Number(item.precio_neto_unitario).toFixed(4)}
+                                {Number(item.precio_neto_unitario).toFixed(2)}
                               </strong>
                             </>
                           ) : (
-                            Number(item.precio_neto_unitario).toFixed(4)
+                            Number(item.precio_neto_unitario).toFixed(2)
                           )
                         ) : (
                           '—'
@@ -578,6 +605,20 @@ const Facturacion = () => {
             <dd>
               <strong>{formatMoney(prefactura.total, moneda)}</strong>
             </dd>
+            {moneda === 'USD' && Number(prefactura.tipo_cambio) > 0 && (
+              <>
+                <dt>Tipo de cambio</dt>
+                <dd>1 USD = {formatPesos(prefactura.tipo_cambio)}</dd>
+                <dt>Total equivalente en pesos</dt>
+                <dd>
+                  <strong>
+                    {formatPesos(
+                      Number(prefactura.total) * Number(prefactura.tipo_cambio),
+                    )}
+                  </strong>
+                </dd>
+              </>
+            )}
             <dt>Creada</dt>
             <dd>
               {formatDateTime(prefactura.createdAt)}
@@ -627,14 +668,14 @@ const Facturacion = () => {
                           Number(item.precio_neto_unitario) ? (
                           <>
                             <s className="text-muted me-1">
-                              {Number(item.precio_lista_unitario).toFixed(4)}
+                              {Number(item.precio_lista_unitario).toFixed(2)}
                             </s>
                             <strong>
-                              {Number(item.precio_neto_unitario).toFixed(4)}
+                              {Number(item.precio_neto_unitario).toFixed(2)}
                             </strong>
                           </>
                         ) : (
-                          Number(item.precio_neto_unitario || 0).toFixed(4)
+                          Number(item.precio_neto_unitario || 0).toFixed(2)
                         )}
                       </td>
                       <td className="text-end">
@@ -1102,6 +1143,7 @@ const Facturacion = () => {
               <th>Fecha</th>
               <th className="text-end">Ítems</th>
               <th className="text-end">Total</th>
+              <th>Cotización / ARS</th>
               <th>Estado</th>
               <th className="text-end">Acciones</th>
             </tr>
@@ -1109,7 +1151,7 @@ const Facturacion = () => {
           <tbody>
             {prefacturasFiltradas.length === 0 ? (
               <tr>
-                <td colSpan={7} className="lista-vacio">
+                <td colSpan={8} className="lista-vacio">
                   {hayFiltros
                     ? 'Sin resultados para los filtros aplicados'
                     : 'Sin prefacturas registradas'}
@@ -1120,6 +1162,8 @@ const Facturacion = () => {
                 const reservados = (prefactura.items || []).filter(
                   (i) => i.estado === 'RESERVADA',
                 ).length;
+                const moneda = monedaDePrefactura(prefactura);
+                const tipoCambio = Number(prefactura.tipo_cambio) || 0;
                 return (
                   <tr
                     key={prefactura.id}
@@ -1150,7 +1194,28 @@ const Facturacion = () => {
                       {reservados > 0 ? ` (${reservados} res.)` : ''}
                     </td>
                     <td className="text-end">
-                      {formatMoney(prefactura.total)}
+                      {formatMoney(prefactura.total, moneda)}
+                    </td>
+                    <td>
+                      {moneda === 'USD' ? (
+                        tipoCambio > 0 ? (
+                          <div className="small">
+                            <div>1 USD = {formatPesos(tipoCambio)}</div>
+                            <div className="text-muted">
+                              ≈{' '}
+                              {formatPesos(
+                                Number(prefactura.total) * tipoCambio,
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="small text-muted">
+                            Sin tasa guardada
+                          </span>
+                        )
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
                     </td>
                     <td>{renderBadgePrefactura(prefactura.estado)}</td>
                     <td className="text-end">
@@ -1329,8 +1394,29 @@ const Facturacion = () => {
                           {' · '}
                           {(prefactura.items || []).length} ítem(s)
                           {' · '}
-                          {formatMoney(prefactura.total)}
+                          {formatMoney(
+                            prefactura.total,
+                            monedaDePrefactura(prefactura),
+                          )}
                         </small>
+                        {monedaDePrefactura(prefactura) === 'USD' && (
+                          <small className="lista-card__dato">
+                            {Number(prefactura.tipo_cambio) > 0 ? (
+                              <>
+                                1 USD ={' '}
+                                {formatPesos(prefactura.tipo_cambio)} · ≈{' '}
+                                {formatPesos(
+                                  Number(prefactura.total) *
+                                    Number(prefactura.tipo_cambio),
+                                )}
+                              </>
+                            ) : (
+                              <span className="text-muted">
+                                Sin tasa guardada
+                              </span>
+                            )}
+                          </small>
+                        )}
                       </div>
                       {selectedPrefacturaId === prefactura.id ? (
                         <ChevronUp size={16} />
