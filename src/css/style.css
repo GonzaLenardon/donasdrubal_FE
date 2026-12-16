@@ -2,6 +2,7 @@
    ESTILOS GLOBALES Y RESET
    ============================================ */
 :root {
+  --sidebar-desktop-width: 265px;
   --green-main: #4ade80;
   --green-dark: #166534;
   --green-soft: rgba(74, 222, 128, 0.2);
@@ -238,7 +239,7 @@ body {
 .abc {
   position: fixed;
   top: 0; /* CAMBIO: anclar al borde superior de la ventana */
-  width: 265px;
+  width: var(--sidebar-desktop-width);
   height: 100vh; /* CAMBIO: fallback para navegadores sin dvh */
   height: 100dvh; /* CAMBIO: altura real visible, también en mobile */
   box-sizing: border-box;
