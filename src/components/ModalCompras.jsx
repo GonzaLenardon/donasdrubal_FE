@@ -1,5 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
 import { Modal, Button, Form } from 'react-bootstrap';
+import { createPortal } from 'react-dom';
+
+const normalizar = (value) =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 
 const VariantSearch = ({
   variantes,
@@ -11,21 +18,83 @@ const VariantSearch = ({
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(-1);
+  const [resultsPosition, setResultsPosition] = useState(null);
   const wrapperRef = useRef(null);
   const inputRef = useRef(null);
+  const resultsRef = useRef(null);
 
   const selectedVariant = variantes.find((v) => v.id === value);
+  const normalizedQuery = normalizar(query.trim());
 
-  const filtered = query.trim()
+  const filtered = normalizedQuery
     ? variantes.filter((v) => {
-        const label = `${v.producto?.nombre || ''} - ${v.presentacion?.nombre || ''}`.toLowerCase();
-        return label.includes(query.toLowerCase());
+        const searchFields = [
+          v.producto?.nombre,
+          v.producto?.codigo,
+          v.producto?.brand?.nombre,
+          v.producto?.rubro?.nombre,
+          v.producto?.subrubro?.nombre,
+          v.codigo,
+          v.presentacion?.nombre,
+        ];
+        return searchFields.some((field) =>
+          normalizar(field).includes(normalizedQuery),
+        );
       })
     : [];
 
   useEffect(() => {
+    if (!open) return undefined;
+
+    const updateResultsPosition = () => {
+      const input = inputRef.current;
+      if (!input) return;
+
+      const rect = input.getBoundingClientRect();
+      const viewportPadding = 8;
+      const gap = 4;
+      const availableAbove = Math.max(0, rect.top - viewportPadding);
+      const availableBelow = Math.max(
+        0,
+        window.innerHeight - rect.bottom - viewportPadding,
+      );
+      const openAbove = availableBelow < 180 && availableAbove > availableBelow;
+      const availableSpace = openAbove ? availableAbove : availableBelow;
+      const maxHeight = Math.max(1, Math.min(320, availableSpace - gap));
+      const width = Math.min(rect.width, window.innerWidth - viewportPadding * 2);
+      const left = Math.min(
+        Math.max(rect.left, viewportPadding),
+        window.innerWidth - width - viewportPadding,
+      );
+
+      setResultsPosition({
+        top: openAbove ? rect.top - maxHeight - gap : rect.bottom + gap,
+        left,
+        width,
+        maxHeight,
+        openAbove,
+      });
+    };
+
+    updateResultsPosition();
+    document.addEventListener('scroll', updateResultsPosition, true);
+    window.addEventListener('resize', updateResultsPosition);
+    window.visualViewport?.addEventListener('resize', updateResultsPosition);
+
+    return () => {
+      document.removeEventListener('scroll', updateResultsPosition, true);
+      window.removeEventListener('resize', updateResultsPosition);
+      window.visualViewport?.removeEventListener('resize', updateResultsPosition);
+    };
+  }, [open, query, filtered.length]);
+
+  useEffect(() => {
     const handleClickOutside = (e) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+      const clickedInsideInput =
+        wrapperRef.current && wrapperRef.current.contains(e.target);
+      const clickedInsideResults =
+        resultsRef.current && resultsRef.current.contains(e.target);
+      if (!clickedInsideInput && !clickedInsideResults) {
         setOpen(false);
       }
     };
@@ -33,8 +102,21 @@ const VariantSearch = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    const highlightedItem = resultsRef.current?.querySelector(
+      '.cmp-search-item.selected',
+    );
+    highlightedItem?.scrollIntoView({ block: 'nearest' });
+  }, [highlightIndex]);
+
   const handleKeyDown = (e) => {
-    if (!open || filtered.length === 0) return;
+    if (!open) return;
+    if (e.key === 'Escape') {
+      setOpen(false);
+      setHighlightIndex(-1);
+      return;
+    }
+    if (filtered.length === 0) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setHighlightIndex((prev) => (prev < filtered.length - 1 ? prev + 1 : 0));
@@ -47,13 +129,50 @@ const VariantSearch = ({
       setQuery('');
       setOpen(false);
       setHighlightIndex(-1);
-    } else if (e.key === 'Escape') {
-      setOpen(false);
-      setHighlightIndex(-1);
     }
   };
 
   const getLabel = (v) => `${v.producto?.nombre || ''} - ${v.presentacion?.nombre || ''}`;
+  const showResults = open && (filtered.length > 0 || query.trim());
+
+  const renderResults = () => {
+    if (!showResults || !resultsPosition) return null;
+
+    return createPortal(
+      <div
+        ref={resultsRef}
+        className={`cmp-search-results ${
+          resultsPosition.openAbove ? 'cmp-search-results--above' : ''
+        }`}
+        style={{
+          top: resultsPosition.top,
+          left: resultsPosition.left,
+          width: resultsPosition.width,
+          maxHeight: resultsPosition.maxHeight,
+        }}
+      >
+        {filtered.length > 0 ? (
+          filtered.map((v, idx) => (
+            <div
+              key={v.id}
+              className={`cmp-search-item ${idx === highlightIndex ? 'selected' : ''}`}
+              onClick={() => {
+                onSelect(v.id);
+                setQuery('');
+                setOpen(false);
+                setHighlightIndex(-1);
+              }}
+            >
+              {getLabel(v)}
+            </div>
+          ))
+        ) : (
+          <div className="cmp-search-no-results">Sin resultados</div>
+        )}
+      </div>,
+      document.body,
+    );
+  };
 
   return (
     <div className="cmp-search-wrapper" ref={wrapperRef}>
@@ -84,29 +203,7 @@ const VariantSearch = ({
           {errorText}
         </div>
       )}
-      {open && filtered.length > 0 && (
-        <div className="cmp-search-results">
-          {filtered.map((v, idx) => (
-            <div
-              key={v.id}
-              className={`cmp-search-item ${idx === highlightIndex ? 'selected' : ''}`}
-              onClick={() => {
-                onSelect(v.id);
-                setQuery('');
-                setOpen(false);
-                setHighlightIndex(-1);
-              }}
-            >
-              {getLabel(v)}
-            </div>
-          ))}
-        </div>
-      )}
-      {open && query.trim() && filtered.length === 0 && (
-        <div className="cmp-search-results">
-          <div className="cmp-search-no-results">Sin resultados</div>
-        </div>
-      )}
+      {renderResults()}
     </div>
   );
 };
@@ -273,7 +370,16 @@ const ModalCompras = ({
   const variantesActivas = variantes.filter((v) => v.activo && v.producto?.activo);
 
   return (
-    <Modal show onHide={onClose} centered size="xl" dialogClassName="cmp-modal-wide">
+    <Modal
+      show
+      onHide={onClose}
+      centered
+      scrollable
+      size="xl"
+      className="cmp-modal-overlay"
+      backdropClassName="cmp-modal-backdrop"
+      dialogClassName="cmp-modal-wide"
+    >
       <Modal.Header closeButton className="cmp-modal-header">
         <Modal.Title>
           <i className="bi bi-bag-plus me-2"></i>Nueva Compra
