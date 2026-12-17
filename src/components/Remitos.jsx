@@ -63,6 +63,22 @@ const FILTROS_ESTADO = [
   { value: 'ANULADO', label: 'Anulado', dot: '#F09595' },
 ];
 
+const FILTROS_FACTURACION = [
+  { value: '', label: 'Todos', dot: null },
+  {
+    value: 'NO_FACTURADO',
+    label: 'Sin facturar',
+    dot: FACTURACION_COLORS.NO_FACTURADO,
+  },
+  { value: 'PARCIAL', label: 'Parcial', dot: FACTURACION_COLORS.PARCIAL },
+  {
+    value: 'FACTURADO',
+    label: 'Facturado',
+    dot: FACTURACION_COLORS.FACTURADO,
+  },
+  { value: 'RESERVADO', label: 'Reservado', dot: '#EF9F27' },
+];
+
 const normalizar = (str) =>
   (str ?? '')
     .toString()
@@ -71,6 +87,18 @@ const normalizar = (str) =>
     .filter((c) => c.charCodeAt(0) < 0x0300 || c.charCodeAt(0) > 0x036f)
     .join('')
     .toLowerCase();
+
+const coincideFiltroFacturacion = (remito, filtros) => {
+  if (filtros.length === 0) return true;
+  if (remito.destination_warehouse_id) return false;
+
+  const estadoFact = remito.estado_facturacion || 'NO_FACTURADO';
+  return filtros.some((filtro) =>
+    filtro === 'RESERVADO'
+      ? (remito.prefacturas_reserva || []).length > 0
+      : estadoFact === filtro,
+  );
+};
 
 const getFechaRemito = (remito) => remito.issued_at || remito.createdAt;
 
@@ -100,7 +128,7 @@ const Remitos = () => {
   const [filtroDesde, setFiltroDesde] = useState('');
   const [filtroHasta, setFiltroHasta] = useState('');
   const [filtroIngeniero, setFiltroIngeniero] = useState('');
-  const [filtroFacturacion, setFiltroFacturacion] = useState('');
+  const [filtrosFacturacion, setFiltrosFacturacion] = useState([]);
   const [facturaModalRemito, setFacturaModalRemito] = useState(null);
   const [prefacturaConvertir, setPrefacturaConvertir] = useState(null);
   const [cargandoConvertir, setCargandoConvertir] = useState(null);
@@ -260,7 +288,7 @@ const Remitos = () => {
       filtroHasta ||
       filtroIngeniero ||
       filtroEstado ||
-      filtroFacturacion,
+      filtrosFacturacion.length > 0,
   );
 
   const limpiarFiltros = () => {
@@ -274,7 +302,7 @@ const Remitos = () => {
     setFiltroHasta('');
     setFiltroIngeniero('');
     setFiltroEstado('');
-    setFiltroFacturacion('');
+    setFiltrosFacturacion([]);
   };
 
   const remitosBase = useMemo(() => {
@@ -323,16 +351,6 @@ const Remitos = () => {
         if (!asignado && remito.creadoPor?.id !== ingId) return false;
       }
 
-      if (filtroFacturacion) {
-        if (remito.destination_warehouse_id) return false;
-        if (filtroFacturacion === 'RESERVADO') {
-          if ((remito.prefacturas_reserva || []).length === 0) return false;
-        } else {
-          const estadoFact = remito.estado_facturacion || 'NO_FACTURADO';
-          if (estadoFact !== filtroFacturacion) return false;
-        }
-      }
-
       return true;
     });
   }, [
@@ -345,7 +363,6 @@ const Remitos = () => {
     filtroDesde,
     filtroHasta,
     filtroIngeniero,
-    filtroFacturacion,
   ]);
 
   const remitosPorTipo = filtroTipo
@@ -356,23 +373,55 @@ const Remitos = () => {
       )
     : remitosBase;
 
+  const remitosPorFacturacion = remitosPorTipo.filter((remito) =>
+    coincideFiltroFacturacion(remito, filtrosFacturacion),
+  );
+
   const remitosFiltrados = filtroEstado
-    ? remitosPorTipo.filter((r) => r.status === filtroEstado)
-    : remitosPorTipo;
+    ? remitosPorFacturacion.filter((r) => r.status === filtroEstado)
+    : remitosPorFacturacion;
 
   const contarPorEstado = (estado) =>
     estado
-      ? remitosPorTipo.filter((r) => r.status === estado).length
-      : remitosPorTipo.length;
+      ? remitosPorFacturacion.filter((r) => r.status === estado).length
+      : remitosPorFacturacion.length;
+
+  const contarPorFacturacion = (estado) => {
+    if (!estado) return remitosPorTipo.length;
+
+    return remitosPorTipo.filter((remito) => {
+      if (remito.destination_warehouse_id) return false;
+      if (estado === 'RESERVADO') {
+        return (remito.prefacturas_reserva || []).length > 0;
+      }
+      return (remito.estado_facturacion || 'NO_FACTURADO') === estado;
+    }).length;
+  };
+
+  const toggleFiltroFacturacion = (estado) => {
+    if (!estado) {
+      setFiltrosFacturacion([]);
+      return;
+    }
+
+    setFiltrosFacturacion((prev) =>
+      prev.includes(estado)
+        ? prev.filter((value) => value !== estado)
+        : [...prev, estado],
+    );
+  };
 
   const contarPorTipo = (tipo) =>
     tipo
       ? remitosBase.filter((remito) =>
-          tipo === 'internos'
+          coincideFiltroFacturacion(remito, filtrosFacturacion) &&
+          (tipo === 'internos'
             ? Boolean(remito.destination_warehouse_id)
-            : !remito.destination_warehouse_id,
+            : !remito.destination_warehouse_id),
         ).length
-      : remitosBase.length;
+      : remitosBase.filter((remito) =>
+          coincideFiltroFacturacion(remito, filtrosFacturacion),
+        ).length;
 
   useEffect(() => {
     if (
@@ -1054,6 +1103,32 @@ const Remitos = () => {
               </button>
             ))}
           </div>
+          <div className="lista-pills">
+            {FILTROS_FACTURACION.map((filtro) => (
+              <button
+                key={filtro.value || 'todos'}
+                className={`lista-pill ${
+                  (!filtro.value && filtrosFacturacion.length === 0) ||
+                  filtrosFacturacion.includes(filtro.value)
+                    ? 'lista-pill--active'
+                    : ''
+                }`}
+                onClick={() => toggleFiltroFacturacion(filtro.value)}
+                aria-pressed={
+                  (!filtro.value && filtrosFacturacion.length === 0) ||
+                  filtrosFacturacion.includes(filtro.value)
+                }
+              >
+                {filtro.dot && (
+                  <span
+                    className="lista-pill__dot"
+                    style={{ backgroundColor: filtro.dot }}
+                  />
+                )}
+                {filtro.label} ({contarPorFacturacion(filtro.value)})
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="lista-filtros">
@@ -1111,21 +1186,6 @@ const Remitos = () => {
                   {deposito.nombre} ({deposito.codigo})
                 </option>
               ))}
-            </select>
-          </div>
-
-          <div className="lista-filtros__group">
-            <label className="lista-filtros__label">Facturación</label>
-            <select
-              className="lista-filtros__input"
-              value={filtroFacturacion}
-              onChange={(e) => setFiltroFacturacion(e.target.value)}
-            >
-              <option value="">Todas</option>
-              <option value="NO_FACTURADO">Sin facturar</option>
-              <option value="PARCIAL">Parcial</option>
-              <option value="FACTURADO">Facturado</option>
-              <option value="RESERVADO">Reservado (prefactura)</option>
             </select>
           </div>
 
