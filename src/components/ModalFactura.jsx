@@ -115,7 +115,6 @@ const ModalFactura = ({
   const monedaDocumento = esConvertir
     ? reservados[0]?.listaPrecio?.moneda || null
     : cotizacion?.moneda || null;
-  const totalDocumento = esConvertir ? totalReservado : cotizacion?.total;
   const tipoCambioNumero = Number(Number(tipoCambio).toFixed(2));
   // Tasa guardada en la prefactura al momento de reservarla (solo conversión).
   const prefacturaId = prefacturaInicial?.id ?? null;
@@ -529,8 +528,13 @@ const ModalFactura = ({
       </Modal.Header>
       <Form onSubmit={handleSubmit}>
         <Modal.Body>
-          <Row className="mb-3">
-            <Col md={4}>
+          <Row className="mb-3 g-2">
+            <Col
+              xs={12}
+              lg={
+                esPrefactura ? 8 : esConvertir ? 4 : form.tipo === 'ANTICIPO' ? 4 : 3
+              }
+            >
               <Form.Label>Cliente *</Form.Label>
               <Form.Select
                 value={form.cliente_id}
@@ -556,7 +560,7 @@ const ModalFactura = ({
             </Col>
 
             {!esPrefactura && !esConvertir && (
-              <Col md={2}>
+              <Col xs={12} lg={form.tipo === 'ANTICIPO' ? 2 : 1}>
                 <Form.Label>Tipo *</Form.Label>
                 <Form.Select
                   value={form.tipo}
@@ -568,7 +572,10 @@ const ModalFactura = ({
               </Col>
             )}
 
-            <Col md={esPrefactura ? 3 : 2}>
+            <Col
+              xs={12}
+              lg={esPrefactura ? 4 : esConvertir ? 2 : form.tipo === 'ANTICIPO' ? 3 : 2}
+            >
               <Form.Label>Fecha *</Form.Label>
               <Form.Control
                 type="date"
@@ -584,7 +591,7 @@ const ModalFactura = ({
 
             {!esPrefactura && form.tipo === 'FACTURA' && (
               <>
-                <Col md={2}>
+                <Col xs={12} lg={2}>
                   <Form.Label>N° Factura</Form.Label>
                   <Form.Control
                     type="text"
@@ -600,7 +607,7 @@ const ModalFactura = ({
                     {errors.numero}
                   </Form.Control.Feedback>
                 </Col>
-                <Col md={2}>
+                <Col xs={12} lg={2}>
                   <Form.Label>CUIT cliente</Form.Label>
                   <Form.Control
                     type="text"
@@ -620,7 +627,7 @@ const ModalFactura = ({
             )}
 
             {!esPrefactura && form.tipo === 'ANTICIPO' && (
-              <Col md={3}>
+              <Col xs={12} lg={3}>
                 <Form.Label>Importe</Form.Label>
                 <Form.Control
                   type="number"
@@ -640,7 +647,7 @@ const ModalFactura = ({
             )}
 
             {esConvertir && (
-              <Col md={2}>
+              <Col xs={12} lg={3}>
                 <Form.Label>Total externo</Form.Label>
                 <Form.Control
                   type="number"
@@ -660,7 +667,7 @@ const ModalFactura = ({
             )}
 
             {(!esPrefactura && form.tipo === 'FACTURA') || esConvertir ? (
-              <Col md={2}>
+              <Col xs={12} lg={esConvertir ? 3 : 2}>
                 <Form.Label>Notas</Form.Label>
                 <Form.Control
                   type="text"
@@ -673,60 +680,43 @@ const ModalFactura = ({
           </Row>
 
           {monedaDocumento === 'USD' && (
-            <Alert variant={errorTipoCambio ? 'warning' : 'info'} className="py-2">
-              <Row className="align-items-center g-3">
-                <Col md={4}>
-                  <Form.Label className="mb-1">
-                    {esConvertir && tipoCambioAcordado > 0
-                      ? 'Tipo de cambio acordado (ARS por USD) *'
-                      : 'Tipo de cambio (ARS por USD) *'}
-                  </Form.Label>
-                  <Form.Control
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={tipoCambio}
-                    disabled={cargandoTipoCambio}
-                    onChange={(e) => setTipoCambio(e.target.value)}
-                    isInvalid={!!errors.tipo_cambio}
-                  />
-                  <Form.Control.Feedback type="invalid">
-                    {errors.tipo_cambio}
-                  </Form.Control.Feedback>
-                  <Form.Text>
-                    {cargandoTipoCambio
-                      ? 'Consultando DolarAPI y Bluelytics…'
-                      : fuenteTipoCambio
-                        ? esConvertir && tipoCambioAcordado <= 0
-                          ? `${fuenteTipoCambio} · sin tasa guardada en la prefactura; se usa la cotización actual (editable).`
-                          : `${fuenteTipoCambio}. Editable.`
-                        : 'Puede ingresar la cotización manualmente.'}
-                  </Form.Text>
-                  {errorTipoCambio && (
-                    <div className="small text-danger mt-1">
-                      {errorTipoCambio}
-                    </div>
-                  )}
-                </Col>
-                <Col>
-                  <div className="small text-muted">Equivalencia estimada</div>
-                  {tipoCambioNumero > 0 && Number.isFinite(tipoCambioNumero) &&
-                  Number(totalDocumento) >= 0 ? (
-                    <strong>
-                      USD {Number(totalDocumento).toFixed(2)} ×{' '}
-                      {tipoCambioNumero.toFixed(2)} ={' '}
-                      {formatoPesos.format(
-                        Number(totalDocumento) * tipoCambioNumero,
-                      )}
-                    </strong>
-                  ) : (
-                    <span className="text-muted">
-                      Complete el tipo de cambio para ver la conversión.
-                    </span>
-                  )}
-                </Col>
-              </Row>
-            </Alert>
+            <div className="py-2 mb-3 border-top border-bottom">
+              <div className="d-flex flex-column flex-sm-row align-items-sm-center gap-2">
+                <Form.Label htmlFor="tipo-cambio-usd" className="mb-0 text-nowrap">
+                  {esConvertir && tipoCambioAcordado > 0
+                    ? 'Tipo de cambio acordado USD *'
+                    : 'Tipo de cambio USD *'}
+                </Form.Label>
+                <Form.Control
+                  id="tipo-cambio-usd"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={tipoCambio}
+                  disabled={cargandoTipoCambio}
+                  onChange={(e) => setTipoCambio(e.target.value)}
+                  isInvalid={!!errors.tipo_cambio}
+                  style={{ width: '140px', flex: '0 0 140px' }}
+                />
+                <small className="text-muted">
+                  {cargandoTipoCambio
+                    ? 'Consultando DolarAPI y Bluelytics…'
+                    : fuenteTipoCambio
+                      ? esConvertir && tipoCambioAcordado <= 0
+                        ? `${fuenteTipoCambio} · sin tasa guardada en la prefactura; se usa la cotización actual.`
+                        : fuenteTipoCambio
+                      : 'Puede ingresar la cotización manualmente.'}
+                </small>
+              </div>
+              {errors.tipo_cambio && (
+                <div className="text-danger small mt-1">
+                  {errors.tipo_cambio}
+                </div>
+              )}
+              {errorTipoCambio && (
+                <div className="text-danger small mt-1">{errorTipoCambio}</div>
+              )}
+            </div>
           )}
 
           {requiereItems && (
