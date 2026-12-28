@@ -1,5 +1,6 @@
 /* ===== Tokens de paleta (menta claro) — compartido por listados con detalle ===== */
-.lista {
+.lista,
+.lista-scope {
   --lista-bg: #e4eee8;
   --lista-panel: #f4f8f6;
   --lista-th: #e7efea;
@@ -15,7 +16,9 @@
   --lista-blue: #1d5fb8;
   --lista-green: #146c43;
   --lista-red: #b02a37;
+}
 
+.lista {
   min-height: calc(100vh - 80px);
 }
 
@@ -268,9 +271,40 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 9px 12px;
   border-bottom: 1px solid var(--lista-border);
+}
+
+.lista-box__heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lista-box__badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lista-box__header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.lista-box__facturacion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .lista-box__title {
@@ -469,6 +503,15 @@
 
 .lista-btn:hover {
   background: color-mix(in srgb, var(--btn-color) 22%, transparent);
+}
+
+.lista-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lista-btn:disabled:hover {
+  background: color-mix(in srgb, var(--btn-color) 12%, transparent);
 }
 
 .lista-btn:focus-visible {
@@ -764,6 +807,12 @@
 .lista-seleccion__cliente {
   font-size: 0.78rem;
   color: var(--lista-muted);
+}
+
+.lista-seleccion__aviso {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #8a5a00;
 }
 
 .lista-seleccion__acciones {

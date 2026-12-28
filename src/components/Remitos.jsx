@@ -24,6 +24,7 @@ import {
   getArchivos,
 } from '../api/remitos';
 import { allWarehouses } from '../api/depositos';
+import { disponibleItems } from '../api/facturas';
 import { allCliente } from '../api/clientes';
 import { getPrefactura } from '../api/prefacturas';
 import { allIngenieros } from '../api/users';
@@ -134,6 +135,8 @@ const Remitos = () => {
   const [cargandoConvertir, setCargandoConvertir] = useState(null);
   const [seleccionRemitos, setSeleccionRemitos] = useState([]);
   const [accionSeleccion, setAccionSeleccion] = useState(null);
+  const [disponiblesPorRemito, setDisponiblesPorRemito] = useState({});
+  const [errorDisponibles, setErrorDisponibles] = useState(false);
   const [ingenieros, setIngenieros] = useState([]);
   const [selectedRemitoId, setSelectedRemitoId] = useState(null);
   const [remitoDetalle, setRemitoDetalle] = useState(null);
@@ -486,6 +489,74 @@ const Remitos = () => {
     remito.status === 'COMPLETADO' &&
     Number(remito.saldo_facturacion ?? 0) > 0;
 
+  // Disponibilidad real por ítem (descuenta reservas de prefacturas) para los
+  // remitos candidatos seleccionados o abiertos en el detalle.
+  const claveConsultaDisponible = (() => {
+    const ids = new Set(seleccionRemitos);
+    if (selectedRemitoId) ids.add(selectedRemitoId);
+    return [...ids]
+      .filter((id) => remitos.some((r) => r.id === id && puedeFacturarRemito(r)))
+      .sort((a, b) => a - b)
+      .join(',');
+  })();
+
+  useEffect(() => {
+    const ids = claveConsultaDisponible
+      ? claveConsultaDisponible.split(',').map(Number)
+      : [];
+    if (ids.length === 0) {
+      setDisponiblesPorRemito({});
+      setErrorDisponibles(false);
+      return undefined;
+    }
+    let activo = true;
+    const consultar = async () => {
+      try {
+        const res = await disponibleItems({ remito_ids: ids });
+        if (!activo) return;
+        const mapa = {};
+        (res.data || []).forEach((item) => {
+          const id = item.remito_id;
+          if (!mapa[id]) mapa[id] = { disponible: 0, items: 0 };
+          mapa[id].disponible += Number(item.disponible) || 0;
+          mapa[id].items += 1;
+        });
+        setDisponiblesPorRemito(mapa);
+        setErrorDisponibles(false);
+      } catch (error) {
+        if (!activo) return;
+        console.error('Error al consultar disponibilidad por ítem:', error);
+        setDisponiblesPorRemito({});
+        setErrorDisponibles(true);
+      }
+    };
+    consultar();
+    return () => {
+      activo = false;
+    };
+  }, [claveConsultaDisponible]);
+
+  const datoDisponibleRemito = (remito) =>
+    remito ? disponiblesPorRemito[remito.id] : undefined;
+
+  // Fail-open: sin dato (cargando o error de red) no se bloquea la acción.
+  const sinDisponibleRemito = (remito) => {
+    const dato = datoDisponibleRemito(remito);
+    return Boolean(dato) && dato.disponible <= 0;
+  };
+
+  const motivoSinDisponible = (remito) => {
+    if (!sinDisponibleRemito(remito)) return undefined;
+    const reservas = remito?.prefacturas_reserva || [];
+    if (reservas.length > 0) {
+      const reservasIds = reservas
+        .map((p) => `#${p.prefactura_id}`)
+        .join(', ');
+      return `Sin cantidades disponibles: reservado en prefactura ${reservasIds}`;
+    }
+    return 'Sin cantidades disponibles para facturar';
+  };
+
   // ---------- selección múltiple para facturación / prefactura ----------
   const remitosSeleccionados = remitos.filter((r) =>
     seleccionRemitos.includes(r.id),
@@ -501,6 +572,12 @@ const Remitos = () => {
   const todosActivosMarcados =
     elegiblesActivos.length > 0 &&
     elegiblesActivos.every((r) => seleccionRemitos.includes(r.id));
+
+  const seleccionConDisponible = remitosSeleccionados.filter(
+    (r) => !sinDisponibleRemito(r),
+  ).length;
+  const seleccionBloqueada =
+    remitosSeleccionados.length > 0 && seleccionConDisponible === 0;
 
   // Mezcla bloqueada: con una selección activa solo se pueden elegir remitos
   // del mismo cliente.
@@ -552,7 +629,8 @@ const Remitos = () => {
         {puedeFacturar && (
           <button
             className="lista-btn lista-btn--icon lista-btn--primary"
-            title="Facturar remito"
+            title={motivoSinDisponible(remito) || 'Facturar remito'}
+            disabled={sinDisponibleRemito(remito)}
             onClick={(e) => {
               e.stopPropagation();
               setFacturaModalRemito(remito);
@@ -594,6 +672,54 @@ const Remitos = () => {
           }}
         >
           <X size={14} />
+        </button>
+      </div>
+    );
+  };
+
+  const renderAccionesFacturacionDetalle = () => {
+    const remito = remitoSeleccionado;
+    if (!remito || !isAdmin || remito.destination_warehouse_id) return null;
+    const reservas = remito.prefacturas_reserva ?? [];
+    const facturarPosible = puedeFacturarRemito(remito);
+    const bloqueado = sinDisponibleRemito(remito);
+
+    return (
+      <div className="lista-box__facturacion">
+        {reservas.map((reserva) => (
+          <button
+            key={`convertir-${reserva.prefactura_id}`}
+            className="lista-btn"
+            disabled={cargandoConvertir !== null}
+            title="Convertir la prefactura reservada a factura"
+            onClick={() => abrirConvertirPrefactura(reserva.prefactura_id)}
+          >
+            <Receipt size={14} />
+            {cargandoConvertir === reserva.prefactura_id
+              ? 'Cargando…'
+              : `Convertir prefactura #${reserva.prefactura_id}`}
+          </button>
+        ))}
+        {facturarPosible && (
+          <button
+            className="lista-btn lista-btn--primary"
+            disabled={bloqueado}
+            title={motivoSinDisponible(remito) || 'Facturar este remito'}
+            onClick={() => setFacturaModalRemito(remito)}
+          >
+            <Receipt size={14} /> Facturar
+          </button>
+        )}
+        <button
+          className="lista-btn"
+          title="Abrir la facturación de este cliente"
+          onClick={() =>
+            navigate(
+              `/stock/facturacion?cliente=${remito.destination_client_id}&fecha=${fechaHoy()}`,
+            )
+          }
+        >
+          <Receipt size={14} /> Ir a Facturación
         </button>
       </div>
     );
@@ -744,6 +870,16 @@ const Remitos = () => {
         </div>
       )}
 
+      {errorDisponibles && puedeFacturarRemito(remitoSeleccionado) && (
+        <div className="lista-note lista-note--warning">
+          <Info size={14} />
+          <span>
+            No se pudo verificar la disponibilidad por ítem. El servidor
+            validará las cantidades al guardar.
+          </span>
+        </div>
+      )}
+
       {(remitoDetalle?.facturaciones || []).length > 0 && (
         <table className="lista-items">
           <thead>
@@ -812,43 +948,6 @@ const Remitos = () => {
       )}
 
       <div className="lista-box__acciones">
-        {isAdmin &&
-          !remitoSeleccionado.destination_warehouse_id &&
-          (remitoSeleccionado.prefacturas_reserva ?? []).map((reserva) => (
-            <button
-              key={`convertir-${reserva.prefactura_id}`}
-              className="lista-btn lista-btn--primary"
-              disabled={cargandoConvertir !== null}
-              title="Convertir la prefactura reservada a factura"
-              onClick={() => abrirConvertirPrefactura(reserva.prefactura_id)}
-            >
-              <Receipt size={14} />
-              {cargandoConvertir === reserva.prefactura_id
-                ? 'Cargando…'
-                : `Convertir prefactura #${reserva.prefactura_id}`}
-            </button>
-          ))}
-        {puedeFacturarRemito(remitoSeleccionado) && (
-          <button
-            className="lista-btn lista-btn--primary"
-            onClick={() => setFacturaModalRemito(remitoSeleccionado)}
-          >
-            <Receipt size={14} /> Facturar
-          </button>
-        )}
-        {isAdmin && !remitoSeleccionado.destination_warehouse_id && (
-          <button
-            className="lista-btn"
-            title="Abrir la facturación de este cliente"
-            onClick={() =>
-              navigate(
-                `/stock/facturacion?cliente=${remitoSeleccionado.destination_client_id}&fecha=${fechaHoy()}`,
-              )
-            }
-          >
-            <Receipt size={14} /> Ir a Facturación
-          </button>
-        )}
         {(!remitoSeleccionado.destination_warehouse_id &&
           (remitoSeleccionado.status === 'PENDIENTE' || remitoSeleccionado.status === 'REVISION')) && (
           <button
@@ -1249,10 +1348,26 @@ const Remitos = () => {
               <span className="lista-seleccion__cliente">
                 Cliente: {getNombreCliente(clienteSeleccion)}
               </span>
+              {seleccionBloqueada ? (
+                <span className="lista-seleccion__aviso">
+                  Sin cantidades disponibles: reservadas en prefacturas
+                </span>
+              ) : seleccionConDisponible < remitosSeleccionados.length ? (
+                <span className="lista-seleccion__aviso">
+                  {remitosSeleccionados.length - seleccionConDisponible} sin
+                  cantidades disponibles
+                </span>
+              ) : null}
             </div>
             <div className="lista-seleccion__acciones">
               <button
                 className="lista-btn lista-btn--primary"
+                disabled={seleccionBloqueada}
+                title={
+                  seleccionBloqueada
+                    ? 'Los remitos seleccionados están reservados en prefacturas'
+                    : 'Facturar los remitos seleccionados'
+                }
                 onClick={() => abrirAccionSeleccion('factura')}
               >
                 <Receipt size={14} />
@@ -1260,6 +1375,12 @@ const Remitos = () => {
               </button>
               <button
                 className="lista-btn lista-btn--success"
+                disabled={seleccionBloqueada}
+                title={
+                  seleccionBloqueada
+                    ? 'Los remitos seleccionados están reservados en prefacturas'
+                    : 'Crear una prefactura con los remitos seleccionados'
+                }
                 onClick={() => abrirAccionSeleccion('prefactura')}
               >
                 <ClipboardList size={14} />
@@ -1480,25 +1601,32 @@ const Remitos = () => {
             <div className="col-12 col-md-7">
               <div className="lista-box lista-box--fill">
                 <div className="lista-box__header">
-                  <h4 className="lista-box__title">
-                    <FileText size={16} />
-                    Remito digital {remitoSeleccionado.remito_number}
-                  </h4>
-                  <div className="d-flex align-items-center gap-2">
-                    <span
-                      className={`lista-badge lista-badge--pill lista-badge--${remitoSeleccionado.status.toLowerCase()}`}
-                      style={{
-                        backgroundColor:
-                          STATUS_COLORS[remitoSeleccionado.status],
-                      }}
-                    >
-                      {remitoSeleccionado.status}
-                    </span>
-                    {!remitoSeleccionado.destination_warehouse_id &&
-                      renderBadgeFacturacion(
-                        remitoSeleccionado.estado_facturacion,
-                        'lista-badge--pill',
-                      )}
+                  <div className="lista-box__heading">
+                    <h4 className="lista-box__title">
+                      <FileText size={16} />
+                      Remito digital {remitoSeleccionado.remito_number}
+                    </h4>
+                    <div className="lista-box__badges">
+                      <span
+                        className={`lista-badge lista-badge--pill lista-badge--${remitoSeleccionado.status.toLowerCase()}`}
+                        style={{
+                          backgroundColor:
+                            STATUS_COLORS[remitoSeleccionado.status],
+                        }}
+                      >
+                        {remitoSeleccionado.status}
+                      </span>
+                      {!remitoSeleccionado.destination_warehouse_id &&
+                        renderBadgeFacturacion(
+                          remitoSeleccionado.estado_facturacion,
+                          'lista-badge--pill',
+                        )}
+                      {!remitoSeleccionado.destination_warehouse_id &&
+                        renderBadgeReserva(remitoSeleccionado)}
+                    </div>
+                  </div>
+                  <div className="lista-box__header-actions">
+                    {renderAccionesFacturacionDetalle()}
                     <button
                       className="lista-cerrar"
                       title="Cerrar detalle"
@@ -1579,7 +1707,9 @@ const Remitos = () => {
       {facturaModalRemito && (
         <ModalFactura
           clientes={clientes}
-          remitoInicial={facturaModalRemito}
+          modo="factura"
+          remitosSeleccionados={[facturaModalRemito]}
+          clienteInicial={facturaModalRemito.destination_client_id}
           onClose={() => setFacturaModalRemito(null)}
           onSave={async () => {
             setFacturaModalRemito(null);

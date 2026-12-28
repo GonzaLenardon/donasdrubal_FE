@@ -1,0 +1,730 @@
+/* ============================================================
+   Modal "Nuevo Remito" — catálogo + registros seleccionados
+   Scope: .rcat (Modal sobre el área de contenido) sobre tokens --lista-* (.lista-scope)
+   ============================================================ */
+
+.rcat {
+  --lista-muted: #4d6959;
+  --rcat-fav-bg: #fbf3df;
+  --rcat-fav-border: #e3c98c;
+  --rcat-fav-ink: #b8770a;
+  --rcat-panel: var(--lista-panel);
+  --rcat-radius: 12px;
+}
+
+/* ── Overlay alineado al área de contenido del layout ────── */
+@media (min-width: 769px) {
+  .modal.rcat-modal-overlay,
+  .modal-backdrop.rcat-modal-backdrop {
+    left: var(--sidebar-desktop-width);
+    width: calc(100% - var(--sidebar-desktop-width));
+  }
+}
+
+.modal-dialog.rcat-modal-wide {
+  width: calc(100% - 16px);
+  max-width: none;
+  height: calc(100vh - 16px);
+  height: calc(100dvh - 16px);
+  margin: 8px auto;
+}
+
+.modal-dialog.rcat-modal-wide .modal-content {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: var(--rcat-radius);
+}
+
+/* ── Shell del modal ─────────────────────────────────────── */
+.rcat .modal-content {
+  background: var(--lista-bg);
+}
+
+.rcat .modal-header {
+  position: relative;
+  align-items: center;
+  padding: 12px 20px;
+  background: var(--color-base);
+  border-bottom: 0;
+}
+
+.rcat .modal-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff;
+}
+
+.rcat .modal-subtitle {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.rcat .modal-header .btn-close {
+  filter: brightness(0) invert(1);
+  opacity: 0.85;
+}
+
+.rcat .modal-header .btn-close:hover {
+  opacity: 1;
+}
+
+.rcat__form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.rcat .modal-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px 16px;
+  overflow: hidden;
+  background: var(--lista-bg);
+}
+
+.rcat .modal-footer {
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--lista-bg);
+  border-top: 1px solid var(--lista-border);
+  border-radius: 0;
+}
+
+/* ── Franja de datos del remito ──────────────────────────── */
+.rcat .lista-filtros {
+  flex-shrink: 0;
+  align-items: flex-start;
+}
+
+.rcat .lista-filtros__group--grow > .lista-filtros__input {
+  width: 100%;
+}
+
+.rcat .lista-filtros__input.rcat-invalid {
+  border-color: var(--lista-red);
+}
+
+.rcat .lista-filtros__input::placeholder {
+  color: var(--lista-muted);
+  opacity: 1;
+}
+
+.rcat-field-error {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--lista-red);
+}
+
+/* ── Dos paneles (catálogo | registros) ──────────────────── */
+.rcat__panes {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.65fr) minmax(340px, 1fr);
+  gap: 10px;
+  min-height: 0;
+}
+
+.rcat__panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--rcat-panel);
+  border: 1px solid var(--lista-border);
+  border-radius: var(--rcat-radius);
+}
+
+.rcat__panel__head {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--lista-border);
+}
+
+.rcat__panel__titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rcat__panel__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--lista-text);
+}
+
+.rcat__panel__tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rcat__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lista-text);
+  background: var(--lista-bg);
+  border: 1px solid var(--lista-border);
+  border-radius: 20px;
+}
+
+.rcat__panel__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--lista-border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.rcat__panel__body--sel {
+  gap: 6px;
+}
+
+.rcat__panel__body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.rcat__panel__body::-webkit-scrollbar-thumb {
+  background: var(--lista-border-strong);
+  border: 2px solid var(--rcat-panel);
+  border-radius: 4px;
+}
+
+.rcat__panel__foot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--lista-th);
+  border-top: 1px solid var(--lista-border);
+}
+
+.rcat__total-label {
+  font-size: 0.75rem;
+  color: var(--lista-muted);
+}
+
+.rcat__total-value {
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--lista-text);
+}
+
+/* ── Buscador + chip de favoritos ────────────────────────── */
+.rcat__search {
+  height: 32px;
+  gap: 6px;
+  padding: 0 8px 0 10px;
+}
+
+.rcat .rcat__search .lista-filtros__input {
+  min-width: 0;
+  font-size: 0.8rem;
+}
+
+.rcat__search-clear {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--lista-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.rcat__search-clear:hover {
+  color: var(--lista-text);
+  background: var(--lista-sel);
+}
+
+.rcat__panel--catalogo .lista-pill {
+  flex-shrink: 0;
+}
+
+/* ── Grupos y grid de productos ──────────────────────────── */
+.rcat-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rcat-group__label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--lista-muted);
+}
+
+.rcat-group__label svg {
+  color: var(--rcat-fav-ink);
+}
+
+.rcat-group__count {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lista-text);
+}
+
+.rcat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 8px;
+}
+
+/* ── Card de producto (compacta) ─────────────────────────── */
+.rcat-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  font-family: inherit;
+  text-align: left;
+  color: var(--lista-text);
+  background: var(--lista-panel);
+  border: 1px solid var(--lista-border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.rcat-card:hover:not(:disabled) {
+  background: var(--lista-bg);
+  border-color: var(--lista-border-strong);
+}
+
+.rcat-card:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--lista-pill-active-bg) 45%, transparent);
+  outline-offset: 1px;
+}
+
+.rcat-card:disabled {
+  cursor: default;
+}
+
+.rcat-card--fav {
+  background: var(--rcat-fav-bg);
+  border-color: var(--rcat-fav-border);
+}
+
+.rcat-card--fav:hover:not(:disabled) {
+  background: #f8efd6;
+  border-color: var(--rcat-fav-border);
+}
+
+.rcat-card--selected,
+.rcat-card--selected:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lista-pill-active-bg) 9%, var(--lista-panel));
+  border-color: var(--lista-pill-active-bg);
+}
+
+.rcat-card__thumb {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  color: var(--lista-muted);
+  background: var(--lista-bg);
+  border: 1px solid var(--lista-border);
+  border-radius: 8px;
+}
+
+.rcat-card__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rcat-card--fav .rcat-card__thumb {
+  background: #fff8ea;
+  border-color: var(--rcat-fav-border);
+}
+
+.rcat-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rcat-card__name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.rcat-card__meta,
+.rcat-card__stock {
+  overflow: hidden;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rcat-card__meta {
+  color: var(--lista-muted);
+}
+
+.rcat-card__stock {
+  color: var(--lista-green);
+}
+
+.rcat-card__equiv {
+  color: var(--lista-muted);
+}
+
+.rcat-card__side {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  min-width: 62px;
+}
+
+.rcat-card__star {
+  color: var(--rcat-fav-ink);
+  fill: var(--rcat-fav-ink);
+}
+
+.rcat-card__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--lista-blue);
+  background: color-mix(in srgb, var(--lista-blue) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--lista-blue) 45%, transparent);
+  border-radius: 20px;
+  transition: background 0.15s ease;
+}
+
+.rcat-card:hover:not(:disabled) .rcat-card__add {
+  background: color-mix(in srgb, var(--lista-blue) 20%, transparent);
+}
+
+.rcat-card__flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--lista-green);
+  border: 1px solid var(--lista-green);
+  border-radius: 20px;
+}
+
+/* ── Registro seleccionado (panel derecho) ───────────────── */
+.rcat-sel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  background: #fff;
+  border: 1px solid var(--lista-border);
+  border-radius: 10px;
+}
+
+.rcat-sel--error {
+  border-color: var(--lista-red);
+}
+
+.rcat-sel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rcat-sel__info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rcat-sel__name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--lista-text);
+  overflow-wrap: anywhere;
+}
+
+.rcat-sel__meta {
+  font-size: 0.72rem;
+  color: var(--lista-muted);
+  overflow-wrap: anywhere;
+}
+
+.rcat-sel__remove {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--lista-red);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--lista-red) 35%, transparent);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.rcat-sel__remove:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lista-red) 12%, transparent);
+}
+
+.rcat-sel__remove:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rcat-sel__qtyrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rcat-sel__qtylabel {
+  font-size: 0.72rem;
+  white-space: nowrap;
+  color: var(--lista-muted);
+}
+
+.rcat-qty {
+  width: 92px;
+  height: 30px;
+  padding: 0 8px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--lista-text);
+  background: var(--lista-bg);
+  border: 1px solid var(--lista-border-strong);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.rcat-qty:focus {
+  border-color: var(--lista-pill-active-bg);
+}
+
+.rcat-qty--invalid,
+.rcat-qty--invalid:focus {
+  background: color-mix(in srgb, var(--lista-red) 6%, #fff);
+  border-color: var(--lista-red);
+}
+
+.rcat-sel__hint {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--lista-muted);
+}
+
+/* ── Estados vacíos ──────────────────────────────────────── */
+.rcat-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 160px;
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--lista-muted);
+}
+
+.rcat-empty p {
+  max-width: 36ch;
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.rcat-empty .spinner-border {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--lista-muted);
+}
+
+/* ── Footer ──────────────────────────────────────────────── */
+.rcat__footer-info {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.78rem;
+  color: var(--lista-muted);
+}
+
+.rcat__footer-info strong {
+  color: var(--lista-text);
+}
+
+.rcat__footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rcat__footer .lista-btn {
+  height: 34px;
+  padding: 0 16px;
+  font-size: 0.82rem;
+}
+
+.rcat .lista-btn:disabled,
+.rcat .lista-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rcat__collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--lista-text);
+  background: transparent;
+  border: 1px solid var(--lista-border-strong);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.rcat__collapse:hover {
+  background: var(--lista-sel);
+}
+
+.rcat__sel-summary {
+  font-size: 0.75rem;
+  color: var(--lista-muted);
+}
+
+/* ── Responsive: una columna, registros arriba y plegables ── */
+@media (max-width: 768px) {
+  .rcat .modal-body {
+    gap: 8px;
+    padding: 8px;
+    overflow-y: auto;
+  }
+
+  .rcat__panes {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .rcat__panel--seleccion {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    order: -1;
+    max-height: 55vh;
+    box-shadow: 0 6px 18px rgba(31, 58, 46, 0.18);
+  }
+
+  .rcat__panel__body {
+    flex: none;
+    overflow: visible;
+  }
+
+  .rcat__panel--seleccion .rcat__panel__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .rcat__panel--catalogo {
+    min-height: 55vh;
+  }
+
+  .rcat-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rcat .modal-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .rcat__footer-actions {
+    justify-content: flex-end;
+  }
+}
