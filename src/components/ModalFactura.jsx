@@ -1,5 +1,12 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { Modal, Button, Form, Row, Col, Spinner, Alert } from 'react-bootstrap';
+import { Modal, Form, Spinner } from 'react-bootstrap';
+import {
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  Package,
+  Receipt,
+} from 'lucide-react';
 import {
   remitosDisponibles,
   disponibleItems,
@@ -12,6 +19,9 @@ import {
   convertirPrefactura,
 } from '../api/prefacturas';
 import { obtenerTipoCambioUsd } from '../utils/tipoCambioUsd';
+import { useIsMobile } from '../hooks/useIsMobile';
+import '../css/page-header.css';
+import '../css/facturaModal.css';
 
 const fechaHoy = () => {
   const d = new Date();
@@ -25,6 +35,16 @@ const formatoPesos = new Intl.NumberFormat('es-AR', {
   currency: 'ARS',
   maximumFractionDigits: 2,
 });
+
+const formatoNumero = new Intl.NumberFormat('es-AR', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+const formatearImporte = (valor, moneda) =>
+  moneda === 'USD'
+    ? `USD ${formatoNumero.format(Number(valor) || 0)}`
+    : formatoPesos.format(Number(valor) || 0);
 
 /**
  * Modal de facturación POR ÍTEM (unificado).
@@ -48,6 +68,7 @@ const ModalFactura = ({
   onClose,
   onSave,
 }) => {
+  const isMobile = useIsMobile();
   const remitoInicialRef = useRef(remitoInicial);
   const remitosSeleccionadosRef = useRef(remitosSeleccionados);
   const esPrefactura = modo === 'prefactura';
@@ -94,6 +115,7 @@ const ModalFactura = ({
   const [errorTipoCambio, setErrorTipoCambio] = useState('');
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [datosAbiertos, setDatosAbiertos] = useState(() => !isMobile);
 
   // Conversión: ítems RESERVADA de la prefactura (precios congelados).
   const reservados = useMemo(
@@ -493,645 +515,878 @@ const ModalFactura = ({
     }
   };
 
+  // Ítems agrupados por remito (origen visible en cada grupo).
+  const gruposItems = useMemo(() => {
+    const grupos = new Map();
+    items.forEach((item) => {
+      const key = item.remito_id ?? 'sin-remito';
+      if (!grupos.has(key)) {
+        grupos.set(key, {
+          remitoId: key,
+          remitoNumber: item.remito_number,
+          items: [],
+        });
+      }
+      grupos.get(key).items.push(item);
+    });
+    return [...grupos.values()];
+  }, [items]);
+
+  const gruposReservados = useMemo(() => {
+    const grupos = new Map();
+    reservados.forEach((item) => {
+      const remito = item.itemRemito?.remito;
+      const key = remito?.id ?? item.itemRemito?.remito_id ?? 'sin-remito';
+      if (!grupos.has(key)) {
+        grupos.set(key, {
+          remitoId: key,
+          remitoNumber: remito?.remito_number || null,
+          items: [],
+        });
+      }
+      grupos.get(key).items.push(item);
+    });
+    return [...grupos.values()];
+  }, [reservados]);
+
+  const cotizacionPorItem = useMemo(
+    () => new Map((cotizacion?.lineas || []).map((l) => [l.remitoItemId, l])),
+    [cotizacion],
+  );
+
+  const totales = (() => {
+    if (esConvertir) {
+      return marcadosReservados.length > 0
+        ? {
+            moneda: monedaDocumento,
+            neto: netoReservado,
+            iva: ivaReservado,
+            total: totalReservado,
+          }
+        : null;
+    }
+    if (!cotizacion || lineasMarcadas.length === 0) return null;
+    return {
+      moneda: cotizacion.moneda,
+      neto: Number(cotizacion.total_neto) || 0,
+      iva: Number(cotizacion.total_iva) || 0,
+      total: Number(cotizacion.total) || 0,
+    };
+  })();
+
   const titulo = esConvertir
     ? `Convertir prefactura #${prefacturaInicial?.id} a factura`
     : esPrefactura
       ? prefacturaInicial
         ? 'Agregar ítems a la prefactura'
         : 'Nueva Prefactura'
-      : 'Nueva Factura';
+      : form.tipo === 'ANTICIPO'
+        ? 'Nuevo Anticipo'
+        : 'Nueva Factura';
+
+  const subtitulo = esConvertir
+    ? 'Precios congelados de la prefactura. Marcá los ítems a convertir.'
+    : esPrefactura
+      ? prefacturaInicial
+        ? 'Agregá ítems reservados a la prefactura.'
+        : 'Reservá cantidades de los remitos sin emitir factura.'
+      : form.tipo === 'ANTICIPO'
+        ? 'Registrá el importe recibido del cliente.'
+        : remitosSeleccionados?.length
+          ? 'Elegí ítems y cantidades de los remitos seleccionados.'
+          : 'Elegí ítems y cantidades de los remitos pendientes del cliente.';
+
+  const tituloItems = esConvertir
+    ? 'Ítems reservados'
+    : esPrefactura
+      ? prefacturaInicial
+        ? 'Ítems a reservar'
+        : 'Ítems de la prefactura'
+      : 'Ítems a facturar';
+
+  const nombreClienteSeleccionado =
+    (clientes || []).find((c) => String(c.id) === String(form.cliente_id))
+      ?.razon_social || '';
+
+  const itemsMarcadosCantidad = esConvertir
+    ? marcadosReservados.length
+    : lineasMarcadas.length;
+  const itemsTotalesCantidad = esConvertir ? reservados.length : items.length;
+
+  const resumenFooter = esConvertir
+    ? marcadosReservados.length === 0
+      ? 'Seleccioná al menos un ítem reservado.'
+      : `${marcadosReservados.length} de ${reservados.length} ítems reservados`
+    : !requiereItems
+      ? 'El anticipo no tiene remitos asociados: solo registra el importe.'
+      : lineasMarcadas.length === 0
+        ? 'Seleccioná al menos un ítem.'
+        : `${lineasMarcadas.length} ítem${lineasMarcadas.length !== 1 ? 's' : ''} marcado${lineasMarcadas.length !== 1 ? 's' : ''}`;
+
+  const shellProps = {
+    show: true,
+    onHide: onClose,
+    className: 'fct fct-modal-overlay lista-scope',
+    backdropClassName: 'fct-modal-backdrop',
+    dialogClassName: 'fct-modal-wide',
+    backdrop: isSubmitting ? 'static' : true,
+    keyboard: !isSubmitting,
+  };
 
   if (esConvertir && reservados.length === 0) {
     return (
-      <Modal show onHide={onClose} centered>
+      <Modal {...shellProps}>
         <Modal.Header closeButton>
           <Modal.Title>Convertir prefactura</Modal.Title>
         </Modal.Header>
-        <Modal.Body>
-          <p className="mb-0 text-muted">
-            Esta prefactura no tiene ítems reservados para convertir.
-          </p>
+        <Modal.Body className="fct__body">
+          <div className="fct-empty">
+            <Receipt size={28} aria-hidden="true" />
+            <p>Esta prefactura no tiene ítems reservados para convertir.</p>
+          </div>
         </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={onClose}>
-            Cerrar
-          </Button>
+        <Modal.Footer className="fct__footer">
+          <div className="fct__footer-info" />
+          <div className="fct__footer-actions">
+            <button type="button" className="lista-btn" onClick={onClose}>
+              Cerrar
+            </button>
+          </div>
         </Modal.Footer>
       </Modal>
     );
   }
 
-  return (
-    <Modal show onHide={onClose} centered size="xl">
-      <Modal.Header closeButton>
-        <Modal.Title>{titulo}</Modal.Title>
-      </Modal.Header>
-      <Form onSubmit={handleSubmit}>
-        <Modal.Body>
-          <Row className="mb-3 g-2">
-            <Col
-              xs={12}
-              lg={
-                esPrefactura ? 8 : esConvertir ? 4 : form.tipo === 'ANTICIPO' ? 4 : 3
-              }
-            >
-              <Form.Label>Cliente *</Form.Label>
-              <Form.Select
-                value={form.cliente_id}
-                disabled={
-                  Boolean(prefacturaInicial) ||
-                  Boolean(remitosSeleccionados?.length)
-                }
-                onChange={(e) =>
-                  setForm({ ...form, cliente_id: e.target.value })
-                }
-                isInvalid={!!errors.cliente_id}
-              >
-                <option value="">Seleccionar</option>
-                {clientes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.razon_social}
-                  </option>
-                ))}
-              </Form.Select>
-              <Form.Control.Feedback type="invalid">
-                {errors.cliente_id}
-              </Form.Control.Feedback>
-            </Col>
+  const renderTablaConvertir = () => (
+    <div className="fct-table-wrap">
+      <table className="fct-table">
+        <thead>
+          <tr>
+            <th className="fct-col-check" aria-label="Seleccionar" />
+            <th>Producto</th>
+            <th className="fct-col-num">Cantidad</th>
+            <th className="fct-col-num">Total</th>
+          </tr>
+        </thead>
+        {gruposReservados.map((grupo) => (
+          <tbody key={grupo.remitoId}>
+            <tr className="fct-group__row">
+              <td colSpan={4}>
+                <div className="fct-group__head">
+                  <span className="fct-group__num">
+                    <FileText size={13} aria-hidden="true" />
+                    Remito {grupo.remitoNumber || `#${grupo.remitoId}`}
+                  </span>
+                  <span className="fct-group__meta">
+                    {grupo.items.length} ítem
+                    {grupo.items.length !== 1 ? 's' : ''}
+                  </span>
+                </div>
+              </td>
+            </tr>
+            {grupo.items.map((item) => {
+              const marcado = Boolean(selConvertir[item.id]);
+              return (
+                <tr
+                  key={item.id}
+                  className={`fct-row ${marcado ? 'fct-row--sel' : ''}`}
+                >
+                  <td className="fct-col-check">
+                    <input
+                      type="checkbox"
+                      className="fct-check"
+                      checked={marcado}
+                      onChange={() =>
+                        setSelConvertir((prev) => ({
+                          ...prev,
+                          [item.id]: !prev[item.id],
+                        }))
+                      }
+                      aria-label={`Convertir ${
+                        item.itemRemito?.variante?.producto?.nombre || 'ítem'
+                      }`}
+                    />
+                  </td>
+                  <td>
+                    <div className="fct-prod">
+                      <span className="fct-prod__name">
+                        {item.itemRemito?.variante?.producto?.nombre || '—'}
+                      </span>
+                      <span className="fct-prod__meta">
+                        {item.itemRemito?.variante?.presentacion?.nombre ||
+                          'Sin presentación'}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="fct-col-num">
+                    {Number(item.cantidad_base || 0).toFixed(2)}
+                  </td>
+                  <td className="fct-col-num">
+                    <strong>{Number(item.total || 0).toFixed(2)}</strong>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        ))}
+      </table>
+    </div>
+  );
 
+  const renderTablaItems = () => (
+    <div className="fct-table-wrap">
+      <table className="fct-table">
+        <thead>
+          <tr>
+            <th className="fct-col-check" aria-label="Seleccionar" />
+            <th>Producto</th>
+            <th className="fct-col-num">Disponible</th>
+            <th className="fct-col-qty">A facturar</th>
+            <th className="fct-col-num">Precio neto</th>
+            <th className="fct-col-num">Total</th>
+          </tr>
+        </thead>
+        {gruposItems.map((grupo) => {
+          const disponibleGrupo = grupo.items.reduce(
+            (acc, i) => acc + (Number(i.disponible) || 0),
+            0,
+          );
+          return (
+            <tbody key={grupo.remitoId}>
+              <tr className="fct-group__row">
+                <td colSpan={6}>
+                  <div className="fct-group__head">
+                    <span className="fct-group__num">
+                      <FileText size={13} aria-hidden="true" />
+                      Remito {grupo.remitoNumber || `#${grupo.remitoId}`}
+                    </span>
+                    <span className="fct-group__meta">
+                      {grupo.items.length} ítem
+                      {grupo.items.length !== 1 ? 's' : ''} ·{' '}
+                      {disponibleGrupo.toFixed(2)} uds disponibles
+                    </span>
+                    {disponibleGrupo <= 0 && (
+                      <span className="fct-flag fct-flag--warn">
+                        Reservado en prefactura
+                      </span>
+                    )}
+                  </div>
+                </td>
+              </tr>
+              {grupo.items.map((item) => {
+                const sel = seleccion[item.id] || {};
+                const sinSaldo = Number(item.disponible) <= 0;
+                const linea = sel.marcado
+                  ? cotizacionPorItem.get(item.id)
+                  : null;
+                const conDescuento =
+                  linea &&
+                  linea.descuento_tipo &&
+                  Number(linea.precio_lista) !== Number(linea.precio_neto);
+                const errorItem = errors[`item_${item.id}`];
+                return (
+                  <tr
+                    key={item.id}
+                    className={`fct-row ${
+                      sel.marcado ? 'fct-row--sel' : ''
+                    } ${sinSaldo ? 'fct-row--agotado' : ''}`}
+                  >
+                    <td className="fct-col-check">
+                      <input
+                        type="checkbox"
+                        className="fct-check"
+                        checked={Boolean(sel.marcado)}
+                        disabled={sinSaldo}
+                        onChange={() => toggleItem(item)}
+                        aria-label={`Seleccionar ${
+                          item.producto_nombre || 'ítem'
+                        }`}
+                      />
+                    </td>
+                    <td>
+                      <div className="fct-prod">
+                        <span className="fct-prod__name">
+                          {item.producto_nombre || '—'}
+                        </span>
+                        <span className="fct-prod__meta">
+                          {item.presentacion_nombre || 'Sin presentación'}
+                          {sinSaldo && (
+                            <span className="fct-flag fct-flag--warn">
+                              Agotado
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="fct-col-num">
+                      <div
+                        className="fct-balance"
+                        title={`Despachado ${Number(
+                          item.despachado || 0,
+                        ).toFixed(2)} · Facturado ${Number(
+                          item.facturado || 0,
+                        ).toFixed(2)} · Reservado ${Number(
+                          item.reservado || 0,
+                        ).toFixed(2)}`}
+                      >
+                        <span
+                          className={`fct-balance__main${
+                            sinSaldo ? ' fct-balance__main--zero' : ''
+                          }`}
+                        >
+                          {Number(item.disponible || 0).toFixed(2)}
+                        </span>
+                        <span className="fct-balance__sub">
+                          Desp. {Number(item.despachado || 0).toFixed(2)} · Fact.{' '}
+                          {Number(item.facturado || 0).toFixed(2)}
+                          {Number(item.reservado || 0) > 0 &&
+                            ` · Res. ${Number(item.reservado).toFixed(2)}`}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="fct-col-qty">
+                      <div className="fct-qty-wrap">
+                        <input
+                          type="number"
+                          className={`fct-qty${
+                            errorItem ? ' fct-qty--invalid' : ''
+                          }`}
+                          inputMode="decimal"
+                          step="0.01"
+                          min="0.01"
+                          max={item.disponible}
+                          disabled={!sel.marcado || sinSaldo}
+                          value={sel.cantidad ?? ''}
+                          onChange={(e) =>
+                            cambiarCantidad(item, e.target.value)
+                          }
+                          aria-label={`Cantidad a facturar de ${
+                            item.producto_nombre || 'ítem'
+                          }`}
+                          aria-invalid={Boolean(errorItem)}
+                        />
+                        {errorItem && (
+                          <span className="fct-field-error" role="alert">
+                            {errorItem}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="fct-col-num">
+                      {linea ? (
+                        <div className="fct-price">
+                          <span className="fct-price__value">
+                            {conDescuento && (
+                              <s className="fct-price__list">
+                                {Number(linea.precio_lista).toFixed(2)}
+                              </s>
+                            )}
+                            <strong>
+                              {Number(linea.precio_neto).toFixed(2)}
+                            </strong>
+                            {conDescuento && (
+                              <span className="fct-flag fct-flag--disc">
+                                {linea.descuento_tipo === 'PERCENTAGE'
+                                  ? `−${Number(linea.descuento_valor)}%`
+                                  : `−${Number(linea.descuento_valor)}`}
+                              </span>
+                            )}
+                          </span>
+                          <span className="fct-price__iva">
+                            IVA {Number(linea.porcentaje_iva || 0).toFixed(2)}%
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="fct-dash">—</span>
+                      )}
+                    </td>
+                    <td className="fct-col-num">
+                      {linea ? (
+                        <strong>{Number(linea.total).toFixed(2)}</strong>
+                      ) : (
+                        <span className="fct-dash">—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          );
+        })}
+      </table>
+    </div>
+  );
+
+  const panelItems = (
+    <section
+      className="fct__panel fct__panel--items"
+      aria-label={tituloItems}
+    >
+      <header className="fct__panel__head">
+        <div className="fct__panel__titlebar">
+          <h3 className="fct__panel__title">
+            <Package size={15} aria-hidden="true" />
+            {tituloItems}
+            {itemsTotalesCantidad > 0 && (
+              <span className="fct-count" title="Ítems marcados / total">
+                {itemsMarcadosCantidad}/{itemsTotalesCantidad}
+              </span>
+            )}
+          </h3>
+        </div>
+      </header>
+
+      <div className="fct__panel__body">
+        {esConvertir ? (
+          renderTablaConvertir()
+        ) : !form.cliente_id ? (
+          <div className="fct-empty">
+            <Package size={26} aria-hidden="true" />
+            <p>Seleccioná un cliente para ver los ítems disponibles.</p>
+          </div>
+        ) : cargandoItems ? (
+          <div className="fct-empty">
+            <Spinner animation="border" size="sm" aria-hidden="true" />
+            <p>Cargando ítems disponibles…</p>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="fct-empty">
+            <Package size={26} aria-hidden="true" />
+            <p>
+              No hay ítems con saldo pendiente de este cliente. Podés revisar
+              los remitos pendientes en el panel de Facturación.
+            </p>
+          </div>
+        ) : (
+          renderTablaItems()
+        )}
+      </div>
+
+      {(errors.lineas || errors.items || cotizacionError) && (
+        <div className="fct-notice">
+          {errors.lineas && (
+            <p className="fct-alert fct-alert--error" role="alert">
+              {errors.lineas}
+            </p>
+          )}
+          {errors.items && (
+            <p className="fct-alert fct-alert--error" role="alert">
+              {errors.items}
+            </p>
+          )}
+          {cotizacionError && (
+            <div className="fct-alert fct-alert--warn" role="alert">
+              <strong>{cotizacionError.message}</strong>
+              {cotizacionError.detalles?.length > 0 && (
+                <ul>
+                  {cotizacionError.detalles.map((d, idx) => (
+                    <li key={idx}>{d.message}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <footer className="fct-totales">
+        {totales ? (
+          <>
+            <div className="fct-totales__row">
+              <span>Neto</span>
+              <span>{formatearImporte(totales.neto, totales.moneda)}</span>
+            </div>
+            <div className="fct-totales__row">
+              <span>IVA</span>
+              <span>{formatearImporte(totales.iva, totales.moneda)}</span>
+            </div>
+            <div className="fct-totales__row fct-totales__row--total">
+              <span>Total</span>
+              <strong>
+                {formatearImporte(totales.total, totales.moneda)}
+              </strong>
+            </div>
+            {cotizando && (
+              <span className="fct-totales__status" role="status">
+                <Spinner animation="border" size="sm" aria-hidden="true" />
+                Actualizando cotización…
+              </span>
+            )}
+            {totales.moneda === 'USD' && tipoCambioNumero > 0 && (
+              <div className="fct-totales__usd">
+                1 USD = {formatoPesos.format(tipoCambioNumero)} · Total en pesos{' '}
+                <strong>
+                  {formatoPesos.format(totales.total * tipoCambioNumero)}
+                </strong>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="fct-totales__hint">
+            {esConvertir
+              ? 'Marcá al menos un ítem reservado para ver los totales.'
+              : cotizando
+                ? 'Calculando precios…'
+                : 'Marcá ítems y cantidades para ver los totales.'}
+          </p>
+        )}
+      </footer>
+    </section>
+  );
+
+  const campoFecha = (
+    <CampoFct id="fct-fecha" label="Fecha" required error={errors.fecha}>
+      <input
+        id="fct-fecha"
+        type="date"
+        className={`fct-input${errors.fecha ? ' fct-input--invalid' : ''}`}
+        value={form.fecha || ''}
+        disabled={Boolean(prefacturaInicial) && !esConvertir}
+        onChange={(e) => setForm({ ...form, fecha: e.target.value })}
+        aria-invalid={Boolean(errors.fecha)}
+      />
+    </CampoFct>
+  );
+
+  const panelDatos = (
+    <aside
+      className="fct__panel fct__panel--datos"
+      aria-label="Datos de la operación"
+    >
+      <header className="fct__panel__head">
+        <div className="fct__panel__titlebar">
+          <h3 className="fct__panel__title">
+            <FileText size={15} aria-hidden="true" />
+            Datos de la operación
+          </h3>
+          {isMobile && (
+            <button
+              type="button"
+              className="fct__collapse"
+              onClick={() => setDatosAbiertos((v) => !v)}
+              aria-expanded={datosAbiertos}
+              aria-label={
+                datosAbiertos
+                  ? 'Plegar datos de la operación'
+                  : 'Desplegar datos de la operación'
+              }
+              title={datosAbiertos ? 'Plegar' : 'Desplegar'}
+            >
+              {datosAbiertos ? (
+                <ChevronUp size={16} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={16} aria-hidden="true" />
+              )}
+            </button>
+          )}
+        </div>
+        {isMobile && !datosAbiertos && (
+          <span className="fct__panel__summary">
+            {nombreClienteSeleccionado || 'Sin cliente'} ·{' '}
+            {form.fecha || 'Sin fecha'}
+          </span>
+        )}
+      </header>
+
+      {(!isMobile || datosAbiertos) && (
+        <div className="fct__panel__body">
+          <CampoFct
+            id="fct-cliente"
+            label="Cliente"
+            required
+            error={errors.cliente_id}
+          >
+            <select
+              id="fct-cliente"
+              className={`fct-input${
+                errors.cliente_id ? ' fct-input--invalid' : ''
+              }`}
+              value={form.cliente_id}
+              disabled={
+                Boolean(prefacturaInicial) ||
+                Boolean(remitosSeleccionados?.length)
+              }
+              onChange={(e) =>
+                setForm({ ...form, cliente_id: e.target.value })
+              }
+              aria-invalid={Boolean(errors.cliente_id)}
+            >
+              <option value="">Seleccionar</option>
+              {clientes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.razon_social}
+                </option>
+              ))}
+            </select>
+          </CampoFct>
+
+          <div
+            className={
+              !esPrefactura && !esConvertir ? 'fct-grid-2' : undefined
+            }
+          >
             {!esPrefactura && !esConvertir && (
-              <Col xs={12} lg={form.tipo === 'ANTICIPO' ? 2 : 1}>
-                <Form.Label>Tipo *</Form.Label>
-                <Form.Select
+              <CampoFct id="fct-tipo" label="Tipo" required>
+                <select
+                  id="fct-tipo"
+                  className="fct-input"
                   value={form.tipo}
                   onChange={(e) => setForm({ ...form, tipo: e.target.value })}
                 >
                   <option value="FACTURA">Factura</option>
                   <option value="ANTICIPO">Anticipo</option>
-                </Form.Select>
-              </Col>
+                </select>
+              </CampoFct>
             )}
+            {campoFecha}
+          </div>
 
-            <Col
-              xs={12}
-              lg={esPrefactura ? 4 : esConvertir ? 2 : form.tipo === 'ANTICIPO' ? 3 : 2}
-            >
-              <Form.Label>Fecha *</Form.Label>
-              <Form.Control
-                type="date"
-                value={form.fecha}
-                disabled={Boolean(prefacturaInicial) && !esConvertir}
-                onChange={(e) => setForm({ ...form, fecha: e.target.value })}
-                isInvalid={!!errors.fecha}
-              />
-              <Form.Control.Feedback type="invalid">
-                {errors.fecha}
-              </Form.Control.Feedback>
-            </Col>
-
-            {!esPrefactura && form.tipo === 'FACTURA' && (
-              <>
-                <Col xs={12} lg={2}>
-                  <Form.Label>N° Factura</Form.Label>
-                  <Form.Control
-                    type="text"
-                    maxLength={20}
-                    placeholder="Opcional"
-                    value={form.numero}
-                    onChange={(e) =>
-                      setForm({ ...form, numero: e.target.value })
-                    }
-                    isInvalid={!!errors.numero}
-                  />
-                  <Form.Control.Feedback type="invalid">
-                    {errors.numero}
-                  </Form.Control.Feedback>
-                </Col>
-                <Col xs={12} lg={2}>
-                  <Form.Label>CUIT cliente</Form.Label>
-                  <Form.Control
-                    type="text"
-                    maxLength={20}
-                    placeholder="Opcional"
-                    value={form.cuit_cliente}
-                    onChange={(e) =>
-                      setForm({ ...form, cuit_cliente: e.target.value })
-                    }
-                    isInvalid={!!errors.cuit_cliente}
-                  />
-                  <Form.Control.Feedback type="invalid">
-                    {errors.cuit_cliente}
-                  </Form.Control.Feedback>
-                </Col>
-              </>
-            )}
-
-            {!esPrefactura && form.tipo === 'ANTICIPO' && (
-              <Col xs={12} lg={3}>
-                <Form.Label>Importe</Form.Label>
-                <Form.Control
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Opcional"
-                  value={form.importe}
-                  onChange={(e) =>
-                    setForm({ ...form, importe: e.target.value })
-                  }
-                  isInvalid={!!errors.importe}
-                />
-                <Form.Control.Feedback type="invalid">
-                  {errors.importe}
-                </Form.Control.Feedback>
-              </Col>
-            )}
-
-            {esConvertir && (
-              <Col xs={12} lg={3}>
-                <Form.Label>Total externo</Form.Label>
-                <Form.Control
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Opcional"
-                  value={form.total_externo}
-                  onChange={(e) =>
-                    setForm({ ...form, total_externo: e.target.value })
-                  }
-                  isInvalid={!!errors.total_externo}
-                />
-                <Form.Control.Feedback type="invalid">
-                  {errors.total_externo}
-                </Form.Control.Feedback>
-              </Col>
-            )}
-
-            {(!esPrefactura && form.tipo === 'FACTURA') || esConvertir ? (
-              <Col xs={12} lg={esConvertir ? 3 : 2}>
-                <Form.Label>Notas</Form.Label>
-                <Form.Control
+          {!esPrefactura && !esConvertir && form.tipo === 'FACTURA' && (
+            <div className="fct-grid-2">
+              <CampoFct
+                id="fct-numero"
+                label="N° Factura"
+                error={errors.numero}
+              >
+                <input
+                  id="fct-numero"
                   type="text"
+                  maxLength={20}
                   placeholder="Opcional"
-                  value={form.notas}
-                  onChange={(e) => setForm({ ...form, notas: e.target.value })}
+                  className={`fct-input${
+                    errors.numero ? ' fct-input--invalid' : ''
+                  }`}
+                  value={form.numero}
+                  onChange={(e) =>
+                    setForm({ ...form, numero: e.target.value })
+                  }
+                  aria-invalid={Boolean(errors.numero)}
                 />
-              </Col>
-            ) : null}
-          </Row>
+              </CampoFct>
+              <CampoFct
+                id="fct-cuit"
+                label="CUIT cliente"
+                error={errors.cuit_cliente}
+              >
+                <input
+                  id="fct-cuit"
+                  type="text"
+                  maxLength={20}
+                  placeholder="Opcional"
+                  className={`fct-input${
+                    errors.cuit_cliente ? ' fct-input--invalid' : ''
+                  }`}
+                  value={form.cuit_cliente}
+                  onChange={(e) =>
+                    setForm({ ...form, cuit_cliente: e.target.value })
+                  }
+                  aria-invalid={Boolean(errors.cuit_cliente)}
+                />
+              </CampoFct>
+            </div>
+          )}
+
+          {!esPrefactura && !esConvertir && form.tipo === 'ANTICIPO' && (
+            <CampoFct
+              id="fct-importe"
+              label="Importe"
+              error={errors.importe}
+            >
+              <input
+                id="fct-importe"
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="Opcional"
+                className={`fct-input${
+                  errors.importe ? ' fct-input--invalid' : ''
+                }`}
+                value={form.importe}
+                onChange={(e) =>
+                  setForm({ ...form, importe: e.target.value })
+                }
+                aria-invalid={Boolean(errors.importe)}
+              />
+            </CampoFct>
+          )}
+
+          {esConvertir && (
+            <CampoFct
+              id="fct-total-externo"
+              label="Total externo"
+              error={errors.total_externo}
+            >
+              <input
+                id="fct-total-externo"
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="Opcional"
+                className={`fct-input${
+                  errors.total_externo ? ' fct-input--invalid' : ''
+                }`}
+                value={form.total_externo}
+                onChange={(e) =>
+                  setForm({ ...form, total_externo: e.target.value })
+                }
+                aria-invalid={Boolean(errors.total_externo)}
+              />
+            </CampoFct>
+          )}
+
+          {(esConvertir || (!esPrefactura && form.tipo === 'FACTURA')) && (
+            <CampoFct id="fct-notas" label="Notas">
+              <input
+                id="fct-notas"
+                type="text"
+                placeholder="Opcional"
+                className="fct-input"
+                value={form.notas}
+                onChange={(e) =>
+                  setForm({ ...form, notas: e.target.value })
+                }
+              />
+            </CampoFct>
+          )}
 
           {monedaDocumento === 'USD' && (
-            <div className="py-2 mb-3 border-top border-bottom">
-              <div className="d-flex flex-column flex-sm-row align-items-sm-center gap-2">
-                <Form.Label htmlFor="tipo-cambio-usd" className="mb-0 text-nowrap">
-                  {esConvertir && tipoCambioAcordado > 0
-                    ? 'Tipo de cambio acordado USD *'
-                    : 'Tipo de cambio USD *'}
-                </Form.Label>
-                <Form.Control
+            <div className="fct-usd">
+              <CampoFct
+                id="tipo-cambio-usd"
+                label={
+                  esConvertir && tipoCambioAcordado > 0
+                    ? 'Tipo de cambio acordado USD'
+                    : 'Tipo de cambio USD'
+                }
+                required
+                error={errors.tipo_cambio}
+              >
+                <input
                   id="tipo-cambio-usd"
                   type="number"
                   min="0.01"
                   step="0.01"
+                  className={`fct-input fct-input--tasa${
+                    errors.tipo_cambio ? ' fct-input--invalid' : ''
+                  }`}
                   value={tipoCambio}
                   disabled={cargandoTipoCambio}
                   onChange={(e) => setTipoCambio(e.target.value)}
-                  isInvalid={!!errors.tipo_cambio}
-                  style={{ width: '140px', flex: '0 0 140px' }}
+                  aria-invalid={Boolean(errors.tipo_cambio)}
                 />
-                <small className="text-muted">
-                  {cargandoTipoCambio
-                    ? 'Consultando DolarAPI y Bluelytics…'
-                    : fuenteTipoCambio
-                      ? esConvertir && tipoCambioAcordado <= 0
-                        ? `${fuenteTipoCambio} · sin tasa guardada en la prefactura; se usa la cotización actual.`
-                        : fuenteTipoCambio
-                      : 'Puede ingresar la cotización manualmente.'}
-                </small>
-              </div>
-              {errors.tipo_cambio && (
-                <div className="text-danger small mt-1">
-                  {errors.tipo_cambio}
-                </div>
-              )}
+              </CampoFct>
+              <p className="fct-help">
+                {cargandoTipoCambio
+                  ? 'Consultando DolarAPI y Bluelytics…'
+                  : fuenteTipoCambio
+                    ? esConvertir && tipoCambioAcordado <= 0
+                      ? `${fuenteTipoCambio} · sin tasa guardada en la prefactura; se usa la cotización actual.`
+                      : fuenteTipoCambio
+                    : 'Puede ingresar la cotización manualmente.'}
+              </p>
               {errorTipoCambio && (
-                <div className="text-danger small mt-1">{errorTipoCambio}</div>
+                <p className="fct-field-error" role="alert">
+                  {errorTipoCambio}
+                </p>
               )}
             </div>
           )}
+        </div>
+      )}
+    </aside>
+  );
 
-          {requiereItems && (
-            <>
-              <h6 className="mb-3">
-                {esConvertir
-                  ? 'Ítems reservados'
-                  : esPrefactura && prefacturaInicial
-                    ? 'Ítems a reservar'
-                    : 'Ítems de remito a facturar'}
-              </h6>
+  return (
+    <Modal {...shellProps}>
+      <Form onSubmit={handleSubmit} className="fct__form">
+        <Modal.Header closeButton={!isSubmitting}>
+          <div>
+            <Modal.Title>{titulo}</Modal.Title>
+            <span className="modal-subtitle">{subtitulo}</span>
+          </div>
+        </Modal.Header>
 
-              {esConvertir && (
-                <div className="table-responsive mb-3">
-                  <table className="table table-sm align-middle mb-0">
-                    <thead>
-                      <tr>
-                        <th style={{ width: '36px' }}></th>
-                        <th>Remito</th>
-                        <th>Producto</th>
-                        <th>Presentación</th>
-                        <th className="text-end">Cantidad</th>
-                        <th className="text-end">
-                          Total{monedaDocumento ? ` (${monedaDocumento})` : ''}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {reservados.map((item) => (
-                        <tr
-                          key={item.id}
-                          className={selConvertir[item.id] ? 'table-light' : ''}
-                        >
-                          <td>
-                            <Form.Check
-                              type="checkbox"
-                              checked={Boolean(selConvertir[item.id])}
-                              onChange={() =>
-                                setSelConvertir((prev) => ({
-                                  ...prev,
-                                  [item.id]: !prev[item.id],
-                                }))
-                              }
-                            />
-                          </td>
-                          <td>
-                            <strong>
-                              {item.itemRemito?.remito?.remito_number ||
-                                `#${item.itemRemito?.remito_id}`}
-                            </strong>
-                          </td>
-                          <td>{item.itemRemito?.variante?.producto?.nombre || '—'}</td>
-                          <td>
-                            {item.itemRemito?.variante?.presentacion?.nombre || '—'}
-                          </td>
-                          <td className="text-end">
-                            {Number(item.cantidad_base || 0).toFixed(2)}
-                          </td>
-                          <td className="text-end">
-                            {Number(item.total || 0).toFixed(2)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr>
-                        <td colSpan={4} className="text-end">
-                          Seleccionado ({marcadosReservados.length}/
-                          {reservados.length})
-                        </td>
-                        <td className="text-end">
-                          {marcadosReservados
-                            .reduce(
-                              (a, i) => a + (Number(i.cantidad_base) || 0),
-                              0,
-                            )
-                            .toFixed(2)}
-                        </td>
-                        <td className="text-end">
-                          <strong>{totalReservado.toFixed(2)}</strong>
-                        </td>
-                      </tr>
-                      {marcadosReservados.length > 0 && (
-                        <tr>
-                          <td colSpan={4} className="text-end">
-                            Totales
-                          </td>
-                          <td colSpan={2} className="text-end small">
-                            Neto {netoReservado.toFixed(2)} · IVA{' '}
-                            {ivaReservado.toFixed(2)}
-                            {monedaDocumento ? ` (${monedaDocumento})` : ''}
-                          </td>
-                        </tr>
-                      )}
-                      {monedaDocumento === 'USD' && tipoCambioNumero > 0 && (
-                        <tr>
-                          <td colSpan={6} className="text-end small">
-                            <strong>
-                              1 USD = {formatoPesos.format(tipoCambioNumero)}
-                            </strong>{' '}
-                            · Total en pesos{' '}
-                            <strong>
-                              {formatoPesos.format(
-                                totalReservado * tipoCambioNumero,
-                              )}
-                            </strong>
-                          </td>
-                        </tr>
-                      )}
-                    </tfoot>
-                  </table>
-                </div>
-              )}
-
-              {errors.items && (
-                <div className="text-danger small mb-2">{errors.items}</div>
-              )}
-
-              {!esConvertir && !form.cliente_id && (
-                <p className="text-muted text-center py-3">
-                  Seleccione un cliente para ver sus ítems disponibles
-                </p>
-              )}
-
-              {!esConvertir && form.cliente_id && cargandoItems && (
-                <p className="text-muted text-center py-3">
-                  <Spinner animation="border" size="sm" className="me-2" />
-                  Cargando ítems disponibles...
-                </p>
-              )}
-
-              {!esConvertir && form.cliente_id && !cargandoItems && items.length === 0 && (
-                <p className="text-muted text-center py-3">
-                  No hay ítems con saldo pendiente de este cliente. Podés
-                  revisar los remitos pendientes en el panel de Facturación.
-                </p>
-              )}
-
-              {!esConvertir && !cargandoItems && items.length > 0 && (
-                <div className="table-responsive">
-                  <table className="table table-sm table-hover align-middle">
-                    <thead>
-                      <tr>
-                        <th style={{ width: '36px' }}></th>
-                        <th>Remito</th>
-                        <th>Producto</th>
-                        <th>Presentación</th>
-                        <th className="text-end">Despachado</th>
-                        <th className="text-end">Facturado</th>
-                        <th className="text-end">Reservado</th>
-                        {/* <th className="text-end">Legado</th> */}
-                        <th className="text-end">Disponible</th>
-                        <th style={{ width: '120px' }}>A facturar</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items.map((item) => {
-                        const sel = seleccion[item.id] || {};
-                        const sinSaldo = Number(item.disponible) <= 0;
-                        return (
-                          <tr
-                            key={item.id}
-                            className={sel.marcado ? 'table-light' : ''}
-                          >
-                            <td>
-                              <Form.Check
-                                type="checkbox"
-                                checked={Boolean(sel.marcado)}
-                                disabled={sinSaldo}
-                                onChange={() => toggleItem(item)}
-                              />
-                            </td>
-                            <td>
-                              <strong>{item.remito_number}</strong>
-                            </td>
-                            <td>{item.producto_nombre || '—'}</td>
-                            <td>{item.presentacion_nombre || '—'}</td>
-                            <td className="text-end">
-                              {Number(item.despachado || 0).toFixed(2)}
-                            </td>
-                            <td className="text-end">
-                              {Number(item.facturado || 0).toFixed(2)}
-                            </td>
-                            <td className="text-end">
-                              {Number(item.reservado || 0).toFixed(2)}
-                            </td>
-                            {/*   <td className="text-end">
-                              {Number(item.legado || 0).toFixed(2)}
-                            </td> */}
-                            <td className="text-end">
-                              <strong className={sinSaldo ? 'text-muted' : ''}>
-                                {Number(item.disponible || 0).toFixed(2)}
-                              </strong>
-                            </td>
-                            <td>
-                              <Form.Control
-                                type="number"
-                                size="sm"
-                                step="0.01"
-                                min="0.01"
-                                max={item.disponible}
-                                disabled={!sel.marcado}
-                                value={sel.cantidad ?? ''}
-                                onChange={(e) =>
-                                  cambiarCantidad(
-                                    item,
-                                    e.target.value === ''
-                                      ? ''
-                                      : parseFloat(e.target.value),
-                                  )
-                                }
-                                isInvalid={!!errors[`item_${item.id}`]}
-                              />
-                              {errors[`item_${item.id}`] && (
-                                <div className="invalid-feedback d-block">
-                                  {errors[`item_${item.id}`]}
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {errors.lineas && (
-                <div className="text-danger mt-2">{errors.lineas}</div>
-              )}
-
-              {cotizando && (
-                <div className="text-muted small mt-2">
-                  <Spinner animation="border" size="sm" className="me-2" />
-                  Cotizando...
-                </div>
-              )}
-
-              {cotizacionError && (
-                <Alert variant="warning" className="py-2 small mt-2 mb-0">
-                  <strong>{cotizacionError.message}</strong>
-                  {cotizacionError.detalles?.length > 0 && (
-                    <ul className="mb-0 mt-1">
-                      {cotizacionError.detalles.map((d, idx) => (
-                        <li key={idx}>{d.message}</li>
-                      ))}
-                    </ul>
-                  )}
-                </Alert>
-              )}
-
-              {cotizacion && (
-                <div className="mt-3">
-                  <h6 className="mb-2">Preview de cotización</h6>
-                  <div className="table-responsive">
-                    <table className="table table-sm align-middle mb-0">
-                      <thead>
-                        <tr>
-                          <th>Remito</th>
-                          <th>Descripción</th>
-                          <th className="text-end">Cantidad</th>
-                          <th className="text-end">Precio neto</th>
-                          <th className="text-end">Descuento</th>
-                          <th className="text-end">IVA %</th>
-                          <th className="text-end">Neto</th>
-                          <th className="text-end">IVA</th>
-                          <th className="text-end">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {cotizacion.lineas.map((linea) => {
-                          const conDescuento =
-                            linea.descuento_tipo &&
-                            Number(linea.precio_lista) !==
-                              Number(linea.precio_neto);
-                          return (
-                            <tr key={linea.remitoItemId}>
-                              <td>{linea.remitoNumber || '—'}</td>
-                              <td>{linea.descripcion || '—'}</td>
-                              <td className="text-end">
-                                {Number(linea.cantidadBase).toFixed(2)}
-                              </td>
-                              <td className="text-end">
-                                {conDescuento ? (
-                                  <>
-                                    <s className="text-muted me-1">
-                                      {Number(linea.precio_lista).toFixed(2)}
-                                    </s>
-                                    <strong>
-                                      {Number(linea.precio_neto).toFixed(2)}
-                                    </strong>
-                                  </>
-                                ) : (
-                                  Number(linea.precio_neto).toFixed(2)
-                                )}
-                              </td>
-                              <td className="text-end">
-                                {linea.descuento_tipo === 'PERCENTAGE' ? (
-                                  <span
-                                    className="badge"
-                                    style={{ background: '#EF9F27' }}
-                                  >
-                                    −{Number(linea.descuento_valor)}%
-                                  </span>
-                                ) : linea.descuento_tipo === 'FIXED' ? (
-                                  <span
-                                    className="badge"
-                                    style={{ background: '#EF9F27' }}
-                                  >
-                                    −{Number(linea.descuento_valor)}
-                                  </span>
-                                ) : (
-                                  '—'
-                                )}
-                              </td>
-                              <td className="text-end">
-                                {Number(linea.porcentaje_iva).toFixed(2)}%
-                              </td>
-                              <td className="text-end">
-                                {Number(linea.neto).toFixed(2)}
-                              </td>
-                              <td className="text-end">
-                                {Number(linea.iva).toFixed(2)}
-                              </td>
-                              <td className="text-end">
-                                <strong>{Number(linea.total).toFixed(2)}</strong>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                      <tfoot>
-                        <tr>
-                          <td colSpan={6} className="text-end">
-                            Totales ({cotizacion.moneda})
-                          </td>
-                          <td className="text-end">
-                            {Number(cotizacion.total_neto).toFixed(2)}
-                          </td>
-                          <td className="text-end">
-                            {Number(cotizacion.total_iva).toFixed(2)}
-                          </td>
-                          <td className="text-end">
-                            <strong>
-                              {Number(cotizacion.total).toFixed(2)}
-                            </strong>
-                          </td>
-                        </tr>
-                        {cotizacion.moneda === 'USD' && tipoCambioNumero > 0 && (
-                          <tr>
-                            <td colSpan={9} className="text-end small">
-                              <strong>
-                                1 USD = {formatoPesos.format(tipoCambioNumero)}
-                              </strong>{' '}
-                              · Total en pesos{' '}
-                              <strong>
-                                {formatoPesos.format(
-                                  Number(cotizacion.total) * tipoCambioNumero,
-                                )}
-                              </strong>
-                            </td>
-                          </tr>
-                        )}
-                      </tfoot>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          {!requiereItems && (
-            <p className="text-muted mb-0">
-              Un anticipo no tiene remitos asociados: solo registra el importe
-              recibido del cliente.
-            </p>
+        <Modal.Body className="fct__body">
+          {requiereItems ? (
+            <div className="fct__panes">
+              {panelItems}
+              {panelDatos}
+            </div>
+          ) : (
+            <div className="fct__panes fct__panes--single">{panelDatos}</div>
           )}
         </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={onClose}>
-            Cancelar
-          </Button>
-          {esPrefactura && !prefacturaInicial && (
-            <Button
+
+        <Modal.Footer className="fct__footer">
+          <div className="fct__footer-info">
+            <strong>{resumenFooter}</strong>
+            {totales && (
+              <span>
+                {' '}
+                · {formatearImporte(totales.total, totales.moneda)}
+              </span>
+            )}
+          </div>
+          <div className="fct__footer-actions">
+            <button
               type="button"
-              variant="outline-secondary"
+              className="lista-btn"
+              onClick={onClose}
               disabled={isSubmitting}
-              onClick={handleCrearBorrador}
             >
-              Guardar borrador
-            </Button>
-          )}
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={isSubmitting || cotizando || cargandoTipoCambio}
-          >
-            {isSubmitting
-              ? esConvertir
-                ? 'Convirtiendo...'
-                : 'Guardando...'
-              : esConvertir
-                ? `Convertir ${marcadosReservados.length} ítem${
-                    marcadosReservados.length !== 1 ? 's' : ''
-                  }`
-                : esPrefactura
-                  ? prefacturaInicial
-                    ? 'Reservar ítems'
-                    : 'Crear y reservar'
-                  : 'Crear Factura'}
-          </Button>
+              Cancelar
+            </button>
+            {esPrefactura && !prefacturaInicial && (
+              <button
+                type="button"
+                className="lista-btn"
+                disabled={isSubmitting}
+                onClick={handleCrearBorrador}
+              >
+                Guardar borrador
+              </button>
+            )}
+            <button
+              type="submit"
+              className={`lista-btn ${
+                esPrefactura ? 'lista-btn--success' : 'lista-btn--primary'
+              }`}
+              disabled={isSubmitting || cotizando || cargandoTipoCambio}
+            >
+              {isSubmitting
+                ? esConvertir
+                  ? 'Convirtiendo...'
+                  : 'Guardando...'
+                : esConvertir
+                  ? `Convertir ${marcadosReservados.length} ítem${
+                      marcadosReservados.length !== 1 ? 's' : ''
+                    }`
+                  : esPrefactura
+                    ? prefacturaInicial
+                      ? 'Reservar ítems'
+                      : 'Crear y reservar'
+                    : 'Crear Factura'}
+            </button>
+          </div>
         </Modal.Footer>
       </Form>
     </Modal>
   );
 };
+
+const CampoFct = ({ id, label, required = false, error, children }) => (
+  <div className="fct-field">
+    <label className="fct-field__label" htmlFor={id}>
+      {label}
+      {required && <span aria-hidden="true"> *</span>}
+    </label>
+    {children}
+    {error && (
+      <span className="fct-field-error" role="alert">
+        {error}
+      </span>
+    )}
+  </div>
+);
 
 export default ModalFactura;

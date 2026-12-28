@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Col, Form, Modal, Row, Spinner } from 'react-bootstrap';
 import Select from 'react-select';
 import { addRemitoInterno, getCatalogo } from '../api/remitos';
+import { resolverUrlImagen } from '../utils/imageUrl';
 
 const normalizarBusqueda = (valor) =>
   String(valor ?? '')
@@ -340,7 +341,7 @@ const ModalRemitoInterno = ({ depositos, onClose, onSave }) => {
                                   }}
                                 >
                                   <img
-                                    src={producto.product_image}
+                                    src={resolverUrlImagen(producto.product_image)}
                                     alt={producto.product_name}
                                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                                     onError={(event) => {
